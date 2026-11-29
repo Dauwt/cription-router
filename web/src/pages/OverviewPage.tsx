@@ -2,15 +2,16 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api, endpoints, type AccountQuota, type Credential } from "../lib/api";
-import { accountName, readiness } from "../lib/accounts";
+import { accountName } from "../lib/accounts";
 import { assignSeries, bucketTitle, chartValues, tickLabel } from "../lib/activity";
 import { useConnect } from "../lib/connect";
 import { formatCount, formatUntil } from "../lib/format";
 import { attentionItems, headline, topAccounts, trafficShares, type AttentionItem } from "../lib/overview";
 import { quotaByAccount, useCredentials, useNow, useQuota, useUsageHistory, type UsageRange } from "../lib/queries";
 import { normalizeStrategy, presetFor, presetTitles, type RoutingSettings } from "../lib/routing";
-import { ProviderIcon } from "../components/ProviderIcon";
-import { QuotaMiniBars } from "../components/QuotaWindows";
+import { AccountIcon } from "../components/AccountIdentity";
+import { AccountStatus } from "../components/AccountStatus";
+import { accountRowHeight, quotaMiniWidth, QuotaMiniBars } from "../components/QuotaWindows";
 import { UpcomingResets } from "../components/ResetCalendar";
 import { StackedBarChart } from "../components/StackedBarChart";
 import { Button, cx, PanelTitle, Segmented, Skeleton, StatusDot, Surface } from "../components/ui";
@@ -98,32 +99,35 @@ export function OverviewPage() {
   );
 }
 
-function AccountsPanel({ accounts, quotas, shares }: { accounts: Credential[]; quotas: Map<string, AccountQuota>; shares: Map<string, number> }) {
+export function AccountsPanel({ accounts, quotas, shares }: { accounts: Credential[]; quotas: Map<string, AccountQuota>; shares: Map<string, number> }) {
   const top = topAccounts(accounts, shares, TOP_ACCOUNTS);
+  const rowHeight = accountRowHeight(top.map((account) => quotas.get(account.id)));
+  const columns = `32px minmax(0, 1fr) ${quotaMiniWidth(126)}px 44px`;
   return (
     <Surface className="p-5">
-      <PanelTitle aside="quota left · share of requests, 24 h">Accounts</PanelTitle>
+      <div className="mb-3 grid items-end gap-3" style={{ gridTemplateColumns: columns }}>
+        <h3 className="col-span-2 font-serif text-lg font-normal">Accounts</h3>
+        <span className="text-xs text-muted">Quota left</span>
+        <span className="text-right text-[10px] leading-tight text-muted" title="Share of requests in the last 24 hours">
+          Share<span className="block">24 h</span>
+        </span>
+      </div>
       <ul>
         {top.map((account, index) => {
-          const state = readiness(account, quotas.get(account.id));
           const share = shares.get(account.id);
           return (
             <li key={account.id} className={cx(index > 0 && "shadow-[0_-1px_0_var(--color-surface-2)]")}>
               <Link
                 to={`/accounts?account=${encodeURIComponent(account.id)}`}
-                className={cx("-mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-surface-2/60", account.disabled && "opacity-50")}
+                className={cx("-mx-2 grid items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-surface-2/60", account.disabled && "opacity-50")}
+                style={{ height: rowHeight, gridTemplateColumns: columns }}
               >
-                <ProviderIcon provider={account.provider} size={22} />
+                <AccountIcon account={account} size={32} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-serif text-[16px]">{accountName(account, accounts)}</span>
-                  {state.tone !== "ok" && (
-                    <span className="flex items-center gap-1.5 text-[11px] text-muted">
-                      <StatusDot tone={state.tone} />
-                      {state.label}
-                    </span>
-                  )}
+                  <AccountStatus account={account} quota={quotas.get(account.id)} className="text-[11px]" />
                 </span>
-                <QuotaMiniBars quota={quotas.get(account.id)} className="w-40 shrink-0" />
+                <QuotaMiniBars quota={quotas.get(account.id)} barWidth={126} className="shrink-0" />
                 <span className="w-11 shrink-0 text-right font-mono text-xs text-muted tabular">
                   {account.disabled ? "off" : share !== undefined ? `${Math.round(share * 100)}%` : "—"}
                 </span>
@@ -159,7 +163,7 @@ function AttentionPanel({ items, now }: { items: AttentionItem[]; now: number })
           {items.map((item) => (
             <li key={`${item.account.id}-${item.kind}`} className="rounded-lg bg-surface-2/60 p-3.5">
               <div className="flex items-center gap-2">
-                <ProviderIcon provider={item.account.provider} size={18} />
+                <AccountIcon account={item.account} size={18} />
                 <span className="font-serif text-[15px]">{item.name}</span>
                 <StatusDot tone={item.blocking ? "danger" : "warn"} className="ml-auto" />
               </div>

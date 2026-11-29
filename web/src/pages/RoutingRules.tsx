@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { AccountIcon } from "../components/AccountIdentity";
 import { ProviderIcon } from "../components/ProviderIcon";
 import { Button, cx, ErrorText, Picker, SectionLabel, StatusDot, Surface, type PickerOption, type Tone } from "../components/ui";
 import type { QuotaRule, RoutingDraft, RuleWindow } from "../lib/routing";
@@ -129,11 +130,14 @@ function RuleCard({
   }
 
   const targets = targetOptions(draft.accounts);
+  const targetAccounts = new Map(draft.accounts.map((a) => [a.id, a]));
   const targetChoices: Array<PickerOption<string>> = targets.map((t) => ({
     value: t.key,
     label: t.label,
     group: t.rule.target === "account" ? "One account" : undefined,
-    icon: t.provider ? <ProviderIcon provider={t.provider} size={16} /> : <span className="inline-block size-4" />,
+    icon: t.rule.target === "account" && targetAccounts.get(t.rule.account ?? "")
+      ? <AccountIcon account={targetAccounts.get(t.rule.account ?? "")!} size={16} />
+      : t.provider ? <ProviderIcon provider={t.provider} size={16} /> : <span className="inline-block size-4" />,
   }));
   const currentKey = targetKey(rule);
   if (!targets.some((t) => t.key === currentKey)) targetChoices.push({ value: currentKey, label: targetLabel(rule, draft.accounts) });

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { assignSeries, bucketTitle, chartValues, metricValue, summaryRows, tickLabel, type Metric } from "../lib/activity";
 import { formatCompact, formatCount } from "../lib/format";
 import { useCredentials, useUsageHistory, type UsageRange } from "../lib/queries";
-import { ProviderIcon } from "../components/ProviderIcon";
+import { AccountIcon } from "../components/AccountIdentity";
 import { StackedBarChart } from "../components/StackedBarChart";
 import { ErrorText, PageHeader, Segmented, Skeleton, Surface } from "../components/ui";
 
@@ -31,6 +31,7 @@ export function ActivityPage() {
     };
   }, [history.data, accounts, metric]);
 
+  const accountsById = new Map(accounts.map((a) => [a.id, a]));
   const totals = history.data?.accounts.reduce(
     (sum, a) => ({ r: sum.r + a.total.r, f: sum.f + a.total.f, t: sum.t + a.total.i + a.total.o }),
     { r: 0, f: 0, t: 0 },
@@ -107,8 +108,7 @@ export function ActivityPage() {
                 <tr key={row.id} className={index % 2 === 0 ? "bg-surface-2/40" : undefined}>
                   <td className="px-5 py-2.5">
                     <span className="flex items-center gap-2.5">
-                      <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: row.color }} />
-                      {row.provider && <ProviderIcon provider={row.provider} size={18} />}
+                      {accountsById.get(row.id) && <AccountIcon account={accountsById.get(row.id)!} size={18} />}
                       <span className="truncate font-serif text-[15px]">{row.label}</span>
                     </span>
                   </td>

@@ -1,12 +1,7 @@
 import type { Credential, UsageCounts, UsageHistory } from "./api";
 import { accountName } from "./accounts";
+import { resolveAppearance } from "./appearance";
 
-/**
- * Account series colours, in fixed order (validated for the dark surface; see index.css).
- * Colour follows the account, never its rank: accounts are ordered by when they were
- * connected, so an account keeps its colour across ranges and metrics.
- */
-export const SERIES_COLORS = ["#5b93dc", "#7fae5a", "#a58ae8", "#24a594", "#c58c3a", "#dd6f98"];
 export const OTHER_COLOR = "#6f7368";
 export const OTHER_ID = "__other__";
 
@@ -14,34 +9,25 @@ export type Metric = "requests" | "tokens";
 
 export type SeriesInfo = { id: string; label: string; color: string; provider?: string; removed: boolean };
 
-/** Stable colour assignment; the 7th account onwards folds into "Other". */
+/** Every connected account keeps its own series and saved identity across metrics/ranges.
+ * History belonging to deleted accounts is combined into one neutral series.
+ */
 export function assignSeries(history: UsageHistory, credentials: Credential[]): { series: SeriesInfo[]; seriesOf: Map<string, string> } {
   const known = new Map(credentials.map((c) => [c.id, c]));
   const ordered = [...history.accounts.map((a) => a.auth_id)].sort((a, b) => {
     const ca = known.get(a);
     const cb = known.get(b);
-    if (ca && !cb) return -1;
-    if (!ca && cb) return 1;
     return (ca?.created_at ?? "").localeCompare(cb?.created_at ?? "") || a.localeCompare(b);
   });
   const series: SeriesInfo[] = [];
   const seriesOf = new Map<string, string>();
-  ordered.forEach((id, index) => {
-    if (index < SERIES_COLORS.length) {
-      const credential = known.get(id);
-      series.push({
-        id,
-        label: credential ? accountName(credential, credentials) : "Removed account",
-        color: SERIES_COLORS[index]!,
-        provider: credential?.provider,
-        removed: !credential,
-      });
-      seriesOf.set(id, id);
-    } else {
-      seriesOf.set(id, OTHER_ID);
-    }
-  });
-  if (ordered.length > SERIES_COLORS.length) series.push({ id: OTHER_ID, label: "Other", color: OTHER_COLOR, removed: false });
+  for (const id of ordered) {
+    const credential = known.get(id);
+    if (!credential) { seriesOf.set(id, OTHER_ID); continue; }
+    series.push({ id, label: accountName(credential, credentials), color: resolveAppearance(credential).color, provider: credential.provider, removed: false });
+    seriesOf.set(id, id);
+  }
+  if ([...seriesOf.values()].includes(OTHER_ID)) series.push({ id: OTHER_ID, label: "Removed accounts", color: OTHER_COLOR, removed: true });
   return { series, seriesOf };
 }
 

@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type DragEvent, type HTMLAttributes, type ReactNode } from "react";
 import { useBlocker } from "react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, endpoints } from "../lib/api";
 import { readiness } from "../lib/accounts";
+import { getProvider } from "../lib/providers";
 import { queryKeys, quotaByAccount, useCredentials, useQuota, useNow } from "../lib/queries";
 import { boostsFrom, type RulesExplanation } from "../lib/rules";
 import { QuotaRules } from "./RoutingRules";
@@ -25,7 +26,7 @@ import {
   type RoutingSettings,
   type Share,
 } from "../lib/routing";
-import { ProviderIcon } from "../components/ProviderIcon";
+import { AccountIcon } from "../components/AccountIdentity";
 import { Button, cx, ErrorText, Modal, PageHeader, SectionLabel, Segmented, Skeleton, Slider, StatusDot, Stepper, Surface, Switch, useToast } from "../components/ui";
 
 const presets: Array<{ id: Preset; title: string; hint: string }> = [
@@ -62,7 +63,12 @@ export function RoutingPage() {
 
   // Follow server updates (polling, other tabs) while there are no local edits.
   useEffect(() => {
-    if (original && (!draft || changes === 0)) setDraft(original);
+    if (original) {
+      setDraft((current) => !current || changes === 0 ? original : {
+        ...current,
+        accounts: current.accounts.map((account) => ({ ...account, appearance: original.accounts.find((a) => a.id === account.id)?.appearance })),
+      });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [original]);
 
@@ -238,7 +244,7 @@ function DraftBar({ changes, applying, onDiscard, onApply }: { changes: number; 
   );
 }
 
-function AccountTable({
+export function AccountTable({
   draft,
   shares,
   statusById,
@@ -254,6 +260,7 @@ function AccountTable({
   const orderedMode = draft.strategy === "fill-first";
   const custom = draft.strategy === "weighted-round-robin";
   const rows = ordered(draft.accounts);
+  const lastDropRow = rows.filter((row) => row.id !== dragging).at(-1)?.id;
   const maxRank = Math.max(...rows.map((a) => a.rank));
   const tiers = [...new Set(rows.map((a) => a.rank))];
   const weightMax = Math.max(10, ...draft.accounts.map((a) => a.weight));
@@ -271,10 +278,32 @@ function AccountTable({
     else if (target.startsWith("tier:")) onChange(setRank(draft, dragging, Number(target.slice(5))));
     endDrag();
   };
-  const over = (target: string) => (event: DragEvent) => {
+  // Resolve the entire table, including gaps and controls, to a drop destination.
+  // Only the handle starts a drag; the native browser drag still scrolls at the edges.
+  const targetAt = (event: DragEvent<HTMLElement>): string => {
+    if (event.target instanceof Element && event.target.closest("[data-drop-end]")) return "end";
+    if (orderedMode) {
+      const targets = event.currentTarget.querySelectorAll<HTMLElement>("[data-row]");
+      for (const row of targets) {
+        if (row.dataset.row === dragging) continue;
+        const bounds = row.getBoundingClientRect();
+        if (event.clientY < bounds.top + bounds.height / 2) return `row:${row.dataset.row}`;
+      }
+      return "end";
+    }
+    const sections = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-rank]")];
+    const distance = (section: HTMLElement) => {
+      const bounds = section.getBoundingClientRect();
+      return Math.max(bounds.top - event.clientY, 0, event.clientY - bounds.bottom);
+    };
+    const closest = sections.reduce<HTMLElement | undefined>((best, section) => !best || distance(section) < distance(best) ? section : best, undefined);
+    return closest ? `tier:${closest.dataset.rank}` : "end";
+  };
+  const over = (event: DragEvent<HTMLElement>) => {
     if (!dragging) return;
     event.preventDefault();
-    setDropTarget(target);
+    event.dataTransfer.dropEffect = "move";
+    setDropTarget(targetAt(event));
   };
 
   // Stepper: in Primary + backup each account is its own step, so moving swaps with a neighbour.
@@ -286,7 +315,13 @@ function AccountTable({
   };
 
   return (
-    <div>
+    <div
+      onDragOver={over}
+      onDrop={(event) => dropOn(targetAt(event))(event)}
+      onDragLeave={(event) => {
+        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropTarget(null);
+      }}
+    >
       <div className={cx("grid items-center gap-3 px-3 pb-1.5 text-[10px] font-medium tracking-[0.08em] text-muted uppercase", columns)}>
         <span />
         <span />
@@ -299,8 +334,7 @@ function AccountTable({
       {tiers.map((rank) => (
         <section
           key={rank}
-          onDragOver={orderedMode ? undefined : over(`tier:${rank}`)}
-          onDrop={orderedMode ? undefined : dropOn(`tier:${rank}`)}
+          data-rank={rank}
           className={cx("rounded-xl transition-colors duration-150", !orderedMode && dropTarget === `tier:${rank}` && "bg-accent/5")}
         >
           {!orderedMode && (
@@ -323,10 +357,12 @@ function AccountTable({
                   maxRank={maxRank}
                   dragging={dragging === account.id}
                   dropBefore={orderedMode && dropTarget === `row:${account.id}` && dragging !== account.id}
+                  dropAfter={orderedMode && dropTarget === "end" && account.id === lastDropRow}
                   handleProps={{
                     draggable: true,
                     onDragStart: (event: DragEvent<HTMLElement>) => {
                       event.dataTransfer.effectAllowed = "move";
+                      event.dataTransfer.setData("text/plain", account.id);
                       // Drag preview is the whole row, though only the handle starts a drag
                       // (so sliders and steppers inside the row keep working normally).
                       const row = event.currentTarget.closest("[data-row]");
@@ -335,7 +371,6 @@ function AccountTable({
                     },
                     onDragEnd: endDrag,
                   }}
-                  dropProps={orderedMode ? { onDragOver: over(`row:${account.id}`), onDrop: dropOn(`row:${account.id}`) } : {}}
                   onRank={(next) => stepRank(account, next)}
                   onWeight={(weight) => onChange(setWeight(draft, account.id, weight))}
                 />
@@ -346,8 +381,7 @@ function AccountTable({
 
       {dragging && (
         <div
-          onDragOver={over("end")}
-          onDrop={dropOn("end")}
+          data-drop-end
           className={cx(
             "mt-2 animate-fade-in rounded-lg px-4 py-2.5 text-center text-xs text-muted outline-[1.5px] -outline-offset-[1.5px] outline-surface-3 outline-dashed",
             dropTarget === "end" && "bg-accent/5 text-ink",
@@ -373,8 +407,8 @@ function Row({
   maxRank,
   dragging,
   dropBefore,
+  dropAfter,
   handleProps,
-  dropProps,
   onRank,
   onWeight,
 }: {
@@ -387,29 +421,30 @@ function Row({
   maxRank: number;
   dragging: boolean;
   dropBefore: boolean;
-  handleProps: Record<string, unknown>;
-  dropProps: Record<string, unknown>;
+  dropAfter: boolean;
+  handleProps: HTMLAttributes<HTMLSpanElement>;
   onRank: (rank: number) => void;
   onWeight: (weight: number) => void;
 }) {
   return (
     <div
-      data-row
-      {...dropProps}
+      data-row={account.id}
       className={cx(
         "grid items-center gap-3 rounded-lg bg-surface-1 px-3 py-2.5 transition-[opacity,box-shadow] duration-150",
         columns,
         !account.enabled && "opacity-50",
         dragging && "opacity-40",
         dropBefore && "shadow-[inset_0_2px_0_var(--color-accent)]",
+        dropAfter && "shadow-[inset_0_-2px_0_var(--color-accent)]",
       )}
     >
-      <span {...handleProps} aria-hidden className="cursor-grab text-[11px] tracking-[-2px] text-dim select-none active:cursor-grabbing" title="Drag to reorder">
+      <span {...handleProps} aria-hidden className="-mx-3 -my-2.5 cursor-grab px-3 py-2.5 text-[11px] tracking-[-2px] text-dim select-none active:cursor-grabbing" title="Drag to reorder">
         ⋮⋮
       </span>
-      <ProviderIcon provider={account.provider} size={22} />
+      <AccountIcon account={account} size={22} />
       <span className="min-w-0">
         <span className="block truncate font-serif text-[15px]">{account.label}</span>
+        <span className="block text-[11px] text-muted">{getProvider(account.provider).name}</span>
         {status && status.tone !== "ok" && (
           <span className="flex items-center gap-1.5 text-[11px] text-muted">
             <StatusDot tone={status.tone} />

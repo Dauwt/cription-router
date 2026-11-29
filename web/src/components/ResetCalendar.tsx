@@ -2,9 +2,9 @@ import { useState, type ReactNode } from "react";
 import type { AccountQuota, Credential, QuotaWindow } from "../lib/api";
 import { accountName } from "../lib/accounts";
 import { formatClock, parseDate } from "../lib/format";
-import { getProvider } from "../lib/providers";
+import { resolveAppearance } from "../lib/appearance";
 import { calendarSpan, laneWindow, mainWindows, remaining, spanColumns, spanDays, spanPercent, tileWindows, upcomingSpan, type CalendarMode, type Column, type Span } from "../lib/quota";
-import { ProviderIcon } from "./ProviderIcon";
+import { AccountIcon } from "./AccountIdentity";
 import { cx, LOW_QUOTA, Segmented, Surface } from "./ui";
 
 const modeOptions = [
@@ -192,7 +192,7 @@ function Lane({
   headWidth?: number;
   compact?: boolean;
 }) {
-  const color = getProvider(account.provider).color;
+  const color = resolveAppearance(account).color;
   const window = laneWindow(quota, mode);
   const reset = window ? parseDate(window.resets_at) : null;
   const tiles = window && reset ? tileWindows(reset.getTime(), window.window_seconds * 1000, span, now) : [];
@@ -210,7 +210,7 @@ function Lane({
     <div className={cx("flex", compact ? "min-h-[56px]" : "min-h-[68px]", striped && "bg-white/[0.012]", account.disabled && "opacity-55")}>
       <div className={cx("flex shrink-0 flex-col justify-center gap-1.5 py-3", compact ? "px-5" : "px-6")} style={{ width: headWidth }}>
         <div className="flex min-w-0 items-center gap-2">
-          <ProviderIcon provider={account.provider} size={20} />
+          <AccountIcon account={account} size={20} />
           <span className="truncate font-serif text-[15px]">{accountName(account, accounts)}</span>
           {quota.plan && <span className="shrink-0 text-[10.5px] text-muted">{quota.plan}</span>}
         </div>

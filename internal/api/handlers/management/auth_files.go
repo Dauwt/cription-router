@@ -14,6 +14,7 @@ import (
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/accountappearance"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/antigravity"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
@@ -811,6 +812,9 @@ func (h *Handler) buildAuthFileEntryLocked(auth *coreauth.Auth, quota authFileQu
 	// (written via PATCH .../credentials/fields {"nickname": "..."}), so it
 	// survives reloads and restarts without touching the inherited label logic.
 	if auth.Metadata != nil {
+		if appearance := accountappearance.FromMetadata(auth.Metadata["appearance"], auth.Provider); appearance != nil {
+			entry["appearance"] = appearance
+		}
 		if rawNickname, ok := auth.Metadata["nickname"].(string); ok {
 			if trimmed := strings.TrimSpace(rawNickname); trimmed != "" {
 				entry["nickname"] = trimmed

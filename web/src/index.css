@@ -25,16 +25,7 @@
   --color-warn: #d6a24a;
   --color-danger: #dc6446;
 
-  /* Account series colours, in fixed order. Validated for the dark surface (dataviz validator:
-     lightness band, chroma floor, adjacent CVD and normal-vision separation, 3:1 contrast). */
-  --color-chart-1: #5b93dc;
-  --color-chart-2: #7fae5a;
-  --color-chart-3: #a58ae8;
-  --color-chart-4: #24a594;
-  --color-chart-5: #c58c3a;
-  --color-chart-6: #dd6f98;
-  --color-chart-other: #6f7368;
-
+  /* Account colors come from internal/accountappearance/presets.json. */
   --font-serif: "Source Serif 4 Variable", "Iowan Old Style", Georgia, serif;
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;

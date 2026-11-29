@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { formatPercent } from "../../lib/format";
 import { cx } from "./core";
 
 /** Below this fraction of quota left, bars turn amber. */
@@ -24,8 +25,8 @@ export function QuotaBar({
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={value === null ? undefined : Math.round(value * 100)}
-      aria-valuetext={value === null ? "not reported" : `${Math.round(value * 100)}% left`}
+      aria-valuenow={value === null ? undefined : Number.parseFloat(formatPercent(value))}
+      aria-valuetext={value === null ? "not reported" : `${formatPercent(value)} left`}
       className={cx("h-1 overflow-hidden rounded-full bg-surface-3", className)}
     >
       {value !== null && (

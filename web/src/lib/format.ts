@@ -75,9 +75,9 @@ export function formatCompact(value: number): string {
   return String(Math.round(value));
 }
 
-/** 0.623 → "62%". Values are clamped to 0–100%. */
+/** Preserve percentage decimals without binary arithmetic noise; clamp to 0–100%. */
 export function formatPercent(fraction: number): string {
-  return `${Math.round(Math.min(1, Math.max(0, fraction)) * 100)}%`;
+  return `${Number((Math.min(1, Math.max(0, fraction)) * 100).toFixed(10))}%`;
 }
 
 /** Parse an optional ISO timestamp from the API; invalid or zero dates become null. */

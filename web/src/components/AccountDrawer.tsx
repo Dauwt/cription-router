@@ -7,10 +7,12 @@ import { formatCount, formatSince, parseDate } from "../lib/format";
 import { getProvider } from "../lib/providers";
 import { queryKeys, useNow, useRefreshQuota, useUsageHistory } from "../lib/queries";
 import { accountTotals } from "../lib/activity";
+import { modelName } from "../lib/models";
 import { mainWindows } from "../lib/quota";
 import { QuotaWindowRow } from "./QuotaWindows";
 import { rankOf } from "../lib/routing";
-import { ProviderIcon } from "./ProviderIcon";
+import { AccountIcon } from "./AccountIdentity";
+import { AccountAppearanceEditor } from "./AccountAppearanceEditor";
 import { Button, cx, Drawer, ErrorText, Input, Modal, Spinner, StatusDot, useToast } from "./ui";
 
 export function AccountDrawer({
@@ -37,7 +39,7 @@ export function AccountDrawer({
       title={
         shown && (
           <>
-            <ProviderIcon provider={shown.provider} size={26} />
+            <AccountIcon account={shown} size={26} />
             <span className="truncate">{accountName(shown, accounts)}</span>
           </>
         )
@@ -49,7 +51,17 @@ export function AccountDrawer({
   );
 }
 
-function DrawerBody({ account, accounts, quota, onClose }: { account: Credential; accounts: Credential[]; quota?: AccountQuota; onClose: () => void }) {
+function DrawerBody(props: { account: Credential; accounts: Credential[]; quota?: AccountQuota; onClose: () => void }) {
+  const [tab, setTab] = useState<"details" | "appearance">("details");
+  return <>
+    <div role="group" aria-label="Account section" className="flex rounded-lg bg-canvas p-1">
+      {(["details", "appearance"] as const).map((value) => <button key={value} type="button" aria-pressed={tab === value} onClick={() => setTab(value)} className={cx("flex-1 rounded-md py-1.5 text-[13px]", tab === value ? "bg-surface-2 text-ink" : "text-muted hover:text-ink")}>{value === "details" ? "Details" : "Appearance"}</button>)}
+    </div>
+    {tab === "appearance" ? <AccountAppearanceEditor account={props.account} accounts={props.accounts} plan={props.quota?.plan} onDone={() => setTab("details")} /> : <AccountDetails {...props} />}
+  </>;
+}
+
+function AccountDetails({ account, accounts, quota, onClose }: { account: Credential; accounts: Credential[]; quota?: AccountQuota; onClose: () => void }) {
   const connect = useConnect();
   // The connect modal is its own dialog; close the drawer first so the two don't compete for focus.
   const reconnect = (target: Credential) => {
@@ -196,7 +208,7 @@ function NicknameField({ account, accounts }: { account: Credential; accounts: C
   );
 }
 
-function ModelsList({ account }: { account: Credential }) {
+export function ModelsList({ account }: { account: Credential }) {
   const [open, setOpen] = useState(false);
   const models = useQuery({
     queryKey: ["credential-models", account.id],
@@ -222,10 +234,10 @@ function ModelsList({ account }: { account: Credential }) {
           {models.isError && <ErrorText>{models.error.message}</ErrorText>}
           {models.data && models.data.models.length === 0 && <p className="text-xs text-muted">No models reported for this account yet.</p>}
           {models.data && models.data.models.length > 0 && (
-            <ul className="grid max-h-56 grid-cols-2 gap-x-3 gap-y-1 overflow-y-auto font-mono text-[11.5px] text-muted">
+            <ul className="grid max-h-56 grid-cols-2 gap-x-3 gap-y-1 overflow-y-auto text-xs text-muted">
               {models.data.models.map((model) => (
-                <li key={model.id} className="truncate" title={model.display_name ?? model.id}>
-                  {model.id}
+                <li key={model.id} className="truncate" title={model.id}>
+                  {modelName(model.id, model.display_name)}
                 </li>
               ))}
             </ul>
