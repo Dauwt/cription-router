@@ -217,3 +217,13 @@ describe("quota rules in the draft", () => {
     expect(diffRouting(original, { ...original, rules: [] })).toEqual({ quota_rules: [] });
   });
 });
+
+describe("extra condition in the draft", () => {
+  it("sends the extra condition and counts it as a change", () => {
+    const original = draftFromServer({ strategy: "round-robin", session_affinity: true, quota_rules: [rule()] }, credentials);
+    const draft = { ...original, rules: [rule({ also_window: "weekly", also_min_left_percent: 40 })] };
+    expect(countChanges(original, draft)).toBe(1);
+    expect(diffRouting(original, draft)?.quota_rules?.[0]).toMatchObject({ also_window: "weekly", also_min_left_percent: 40 });
+    expect(diffRouting(original, { ...original, rules: [rule({ also_min_left_percent: 40 })] })).toBeNull();
+  });
+});

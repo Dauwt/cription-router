@@ -51,12 +51,12 @@ func explainRequest(t *testing.T, h *Handler, body string) (int, coreauth.QuotaR
 
 func TestRoutingV8SavesAndReturnsQuotaRules(t *testing.T) {
 	h, configPath, _ := newRoutingTestHandler(t)
-	rec := routingRequest(t, h, http.MethodPut, `{"quota_rules":[`+testRuleJSON+`,{"id":"r2","target":"account","account":"claude-b.json","window":"any","min_left_percent":20,"resets_within_minutes":1440,"multiplier":2,"ignore_priority":false}]}`)
+	rec := routingRequest(t, h, http.MethodPut, `{"quota_rules":[`+testRuleJSON+`,{"id":"r2","target":"account","account":"claude-b.json","window":"5h","min_left_percent":20,"resets_within_minutes":1440,"multiplier":2,"ignore_priority":false,"also_window":"weekly","also_min_left_percent":40}]}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT: %d %s", rec.Code, rec.Body)
 	}
 	raw, _ := os.ReadFile(configPath)
-	for _, want := range []string{"quota-rules:", "id: r1", "provider: claude", "ignore-priority: true", "account: claude-b.json", "resets-within-minutes: 1440"} {
+	for _, want := range []string{"quota-rules:", "id: r1", "provider: claude", "ignore-priority: true", "account: claude-b.json", "resets-within-minutes: 1440", "also-window: weekly", "also-min-left-percent: 40"} {
 		if !strings.Contains(string(raw), want) {
 			t.Fatalf("config is missing %q:\n%s", want, raw)
 		}
@@ -65,7 +65,7 @@ func TestRoutingV8SavesAndReturnsQuotaRules(t *testing.T) {
 	var got struct {
 		QuotaRules []routingQuotaRule `json:"quota_rules"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || len(got.QuotaRules) != 2 || got.QuotaRules[0].Provider != "claude" || !got.QuotaRules[0].IgnorePriority || got.QuotaRules[1].Account != "claude-b.json" {
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || len(got.QuotaRules) != 2 || got.QuotaRules[0].Provider != "claude" || !got.QuotaRules[0].IgnorePriority || got.QuotaRules[1].Account != "claude-b.json" || got.QuotaRules[1].AlsoWindow != "weekly" || got.QuotaRules[1].AlsoMinLeftPercent != 40 || got.QuotaRules[0].AlsoWindow != "" {
 		t.Fatalf("GET quota rules: %s", rec.Body)
 	}
 

@@ -15,6 +15,10 @@ import {
   targetOptions,
   windowLabels,
   withinOptions,
+  alsoWindowLabels,
+  otherWindow,
+  withAlso,
+  withWindow,
   type RulesExplanation,
 } from "../lib/rules";
 
@@ -138,6 +142,10 @@ function RuleCard({
   const within = withInclude(withinOptions, rule.resets_within_minutes).map((n) => ({ value: n, label: formatWithin(n) }));
   const multipliers = withInclude(multiplierOptions, rule.multiplier).map((n) => ({ value: n, label: `${n}×` }));
   const windows = (Object.keys(windowLabels) as RuleWindow[]).map((w) => ({ value: w, label: windowLabels[w] }));
+  // The extra condition checks a different window than the main one (unless the main one is "any").
+  const alsoWindows = (["5h", "weekly"] as const)
+    .filter((w) => rule.window === "any" || w !== rule.window)
+    .map((w) => ({ value: w, label: alsoWindowLabels[w] }));
   const scopes = [
     { value: "tier", label: scopeLabel(false) },
     { value: "ignore", label: scopeLabel(true) },
@@ -153,8 +161,30 @@ function RuleCard({
             if (target) onChange({ ...rule, provider: undefined, account: undefined, ...target.rule });
           })}{" "}
           has at least {slot("Quota left", rule.min_left_percent, withInclude(leftOptions, rule.min_left_percent).map(percent), (v) => set({ min_left_percent: v }))} left in{" "}
-          {slot("Quota window", rule.window, windows, (v) => set({ window: v }))} and that window resets within{" "}
-          {slot("Resets within", rule.resets_within_minutes, within, (v) => set({ resets_within_minutes: v }))},{" "}
+          {slot("Quota window", rule.window, windows, (v) => onChange(withWindow(rule, v)))} and that window resets within{" "}
+          {slot("Resets within", rule.resets_within_minutes, within, (v) => set({ resets_within_minutes: v }))}
+          {rule.also_window && (
+            <>
+              , and{" "}
+              {slot("Also check window", rule.also_window, alsoWindows, (v) => onChange(withAlso(rule, { window: v })))} has at least{" "}
+              {slot("Also quota left", rule.also_min_left_percent ?? 40, withInclude(leftOptions, rule.also_min_left_percent ?? 40).map(percent), (v) =>
+                onChange(withAlso(rule, { min: v })),
+              )}{" "}
+              left
+              {editing && (
+                <button
+                  type="button"
+                  onClick={() => onChange(withAlso(rule, null))}
+                  aria-label="Remove the extra quota condition"
+                  title="Remove this condition"
+                  className="ml-1 rounded px-1 font-sans text-xs text-dim hover:bg-surface-3 hover:text-ink"
+                >
+                  ✕
+                </button>
+              )}
+            </>
+          )}
+          ,{" "}
           {fillFirst ? (
             <>use it first</>
           ) : (
@@ -171,6 +201,15 @@ function RuleCard({
           </Button>
         </div>
       </div>
+      {editing && !rule.also_window && (
+        <button
+          type="button"
+          onClick={() => onChange(withAlso(rule, {}))}
+          className="mt-1 rounded-md px-1.5 py-0.5 text-xs text-muted transition-colors hover:bg-surface-3 hover:text-ink"
+        >
+          + Also require quota left in {alsoWindowLabels[otherWindow(rule.window)].replace("its ", "the ")}
+        </button>
+      )}
       <p className="mt-2 flex items-center gap-2 text-xs text-muted" aria-live="polite">
         <StatusDot tone={statusTone[status.tone]} />
         {status.text}

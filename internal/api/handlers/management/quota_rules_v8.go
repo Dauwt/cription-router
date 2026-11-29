@@ -33,6 +33,8 @@ type routingQuotaRule struct {
 	ResetsWithinMinutes int    `json:"resets_within_minutes"`
 	Multiplier          int    `json:"multiplier"`
 	IgnorePriority      bool   `json:"ignore_priority"`
+	AlsoWindow          string `json:"also_window,omitempty"`
+	AlsoMinLeftPercent  int    `json:"also_min_left_percent,omitempty"`
 }
 
 func quotaRulesToAPI(rules []config.QuotaRule) []routingQuotaRule {
@@ -42,6 +44,7 @@ func quotaRulesToAPI(rules []config.QuotaRule) []routingQuotaRule {
 			ID: r.ID, Target: r.Target, Provider: r.Provider, Account: r.Account, Window: r.Window,
 			MinLeftPercent: r.MinLeftPercent, ResetsWithinMinutes: r.ResetsWithinMinutes,
 			Multiplier: r.Multiplier, IgnorePriority: r.IgnorePriority,
+			AlsoWindow: r.AlsoWindow, AlsoMinLeftPercent: r.AlsoMinLeftPercent,
 		})
 	}
 	return out
@@ -61,6 +64,7 @@ func (h *Handler) validateQuotaRules(in []routingQuotaRule) ([]config.QuotaRule,
 			Window:         strings.ToLower(strings.TrimSpace(r.Window)),
 			MinLeftPercent: r.MinLeftPercent, ResetsWithinMinutes: r.ResetsWithinMinutes,
 			Multiplier: r.Multiplier, IgnorePriority: r.IgnorePriority,
+			AlsoWindow: strings.ToLower(strings.TrimSpace(r.AlsoWindow)), AlsoMinLeftPercent: r.AlsoMinLeftPercent,
 		}
 		switch rule.Target {
 		case config.QuotaRuleTargetProvider:

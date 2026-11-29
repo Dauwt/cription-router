@@ -126,3 +126,6 @@ Later: phone layout, light theme, an **Advanced** tab for inherited features (up
   defaults to on (an explicit `false` is written to the config). The Routing page shows
   rules as sentences with inline pickers, a status line per rule, boosted shares (↑) in the
   table and "In practice", and a Right now / Without rules toggle.
+  A rule can add one extra condition on the other window ("and its weekly window has at
+  least 40% left"). It only gates the rule; missing or outdated data for that window keeps
+  the rule off, and the status line names the window that blocked it.

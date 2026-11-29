@@ -280,6 +280,10 @@ const (
 	QuotaRuleNotEnoughLeft  = "not_enough_left"
 	QuotaRuleResetsLater    = "resets_later"
 	QuotaRuleAccountUnready = "account_unavailable"
+	// The rule's extra condition ("and its weekly window has at least 40% left") failed.
+	QuotaRuleAlsoNotEnoughLeft = "also_not_enough_left"
+	QuotaRuleAlsoNoData        = "also_no_data"
+	QuotaRuleAlsoStale         = "also_stale"
 )
 
 // QuotaRuleEvaluation explains one rule for one account.
@@ -288,11 +292,13 @@ type QuotaRuleEvaluation struct {
 	AuthID string `json:"auth_id"`
 	Active bool   `json:"active"`
 	// Reason is one of the QuotaRule* reason constants.
-	Reason      string     `json:"reason"`
-	Window      string     `json:"window,omitempty"`
-	LeftPercent *float64   `json:"left_percent,omitempty"`
-	ResetsAt    *time.Time `json:"resets_at,omitempty"`
-	ObservedAt  *time.Time `json:"observed_at,omitempty"`
+	Reason      string   `json:"reason"`
+	Window      string   `json:"window,omitempty"`
+	LeftPercent *float64 `json:"left_percent,omitempty"`
+	// AlsoLeftPercent is what's left in the rule's extra-condition window, when known.
+	AlsoLeftPercent *float64   `json:"also_left_percent,omitempty"`
+	ResetsAt        *time.Time `json:"resets_at,omitempty"`
+	ObservedAt      *time.Time `json:"observed_at,omitempty"`
 }
 
 // EvaluateQuotaRule checks a rule's quota condition against an account's windows. It doesn't
@@ -336,7 +342,28 @@ func EvaluateQuotaRule(rule internalconfig.QuotaRule, authID string, windows []Q
 			break
 		}
 	}
+	if result.Active && rule.AlsoWindow != "" {
+		applyAlsoCondition(rule, windows, now, &result)
+	}
 	return result
+}
+
+// applyAlsoCondition checks the rule's extra condition on an otherwise active result. Missing
+// or outdated data for that window keeps the rule off: it's never assumed to be fine.
+func applyAlsoCondition(rule internalconfig.QuotaRule, windows []QuotaWindowSnapshot, now time.Time, result *QuotaRuleEvaluation) {
+	w, ok := tightestWindow(windows, rule.AlsoWindow)
+	if !ok {
+		result.Active, result.Reason = false, QuotaRuleAlsoNoData
+		return
+	}
+	left := 100 - w.UsedPercent
+	result.AlsoLeftPercent = &left
+	switch {
+	case now.Sub(w.ObservedAt) > QuotaRuleStaleAfter || !w.ResetsAt.After(now):
+		result.Active, result.Reason = false, QuotaRuleAlsoStale
+	case left < float64(rule.AlsoMinLeftPercent):
+		result.Active, result.Reason = false, QuotaRuleAlsoNotEnoughLeft
+	}
 }
 
 // tightestWindow returns the window of a kind with the least quota left (Claude reports a

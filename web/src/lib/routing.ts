@@ -57,6 +57,9 @@ export type QuotaRule = {
   resets_within_minutes: number;
   multiplier: number;
   ignore_priority: boolean;
+  /** Optional extra condition: "and its weekly window has at least 40% left". */
+  also_window?: "5h" | "weekly";
+  also_min_left_percent?: number;
 };
 
 export type RoutingDraft = {
@@ -294,13 +297,29 @@ export type RoutingUpdate = {
   quota_rules?: QuotaRule[];
 };
 
-const ruleKeys: Array<keyof QuotaRule> = ["id", "target", "provider", "account", "window", "min_left_percent", "resets_within_minutes", "multiplier", "ignore_priority"];
+const ruleKeys: Array<keyof QuotaRule> = [
+  "id",
+  "target",
+  "provider",
+  "account",
+  "window",
+  "min_left_percent",
+  "resets_within_minutes",
+  "multiplier",
+  "ignore_priority",
+  "also_window",
+  "also_min_left_percent",
+];
 
 /** A rule as compared and sent: provider/account only when the target uses them. */
 export function normalizeRule(rule: QuotaRule): QuotaRule {
   const out: QuotaRule = { ...rule };
   if (rule.target !== "provider") delete out.provider;
   if (rule.target !== "account") delete out.account;
+  if (!rule.also_window) {
+    delete out.also_window;
+    delete out.also_min_left_percent;
+  }
   return out;
 }
 

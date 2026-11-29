@@ -7,7 +7,17 @@ import type { Boosts, DraftAccount, QuotaRule, RuleWindow, Strategy } from "./ro
 
 // ---- Explain endpoint ---------------------------------------------------------
 
-export type RuleReason = "active" | "no_data" | "stale" | "reset_passed" | "not_enough_left" | "resets_later" | "account_unavailable";
+export type RuleReason =
+  | "active"
+  | "no_data"
+  | "stale"
+  | "reset_passed"
+  | "not_enough_left"
+  | "resets_later"
+  | "account_unavailable"
+  | "also_not_enough_left"
+  | "also_no_data"
+  | "also_stale";
 
 export type RuleEvaluation = {
   rule_id: string;
@@ -16,6 +26,8 @@ export type RuleEvaluation = {
   reason: RuleReason;
   window?: "5h" | "weekly";
   left_percent?: number;
+  /** What's left in the rule's extra-condition window. */
+  also_left_percent?: number;
   resets_at?: string;
   observed_at?: string;
 };
@@ -44,6 +56,29 @@ export function formatWithin(minutes: number): string {
 }
 
 export const windowLabels: Record<RuleWindow, string> = { "5h": "its 5-hour window", weekly: "its weekly window", any: "any window" };
+
+/** The other window, used as the default for a rule's extra condition. */
+export function otherWindow(window: RuleWindow): "5h" | "weekly" {
+  return window === "weekly" ? "5h" : "weekly";
+}
+
+/** Add or update the extra condition, keeping it on a different window than the main one. */
+export function withAlso(rule: QuotaRule, also: { window?: "5h" | "weekly"; min?: number } | null): QuotaRule {
+  if (also === null) {
+    const { also_window: _w, also_min_left_percent: _m, ...rest } = rule;
+    return rest;
+  }
+  return { ...rule, also_window: also.window ?? rule.also_window ?? otherWindow(rule.window), also_min_left_percent: also.min ?? rule.also_min_left_percent ?? 40 };
+}
+
+/** Change the main window; an extra condition on the same window moves to the other one. */
+export function withWindow(rule: QuotaRule, window: RuleWindow): QuotaRule {
+  const next = { ...rule, window };
+  if (next.also_window && next.also_window === window) next.also_window = otherWindow(window);
+  return next;
+}
+
+export const alsoWindowLabels = { "5h": "its 5-hour window", weekly: "its weekly window" } as const;
 
 export function scopeLabel(ignorePriority: boolean): string {
   return ignorePriority ? "even above its priority" : "within its priority";
@@ -103,7 +138,8 @@ export function ruleAccounts(rule: QuotaRule, accounts: DraftAccount[]): DraftAc
 /** The rule as one sentence (used for accessible labels and confirmations). */
 export function ruleSentence(rule: QuotaRule, strategy: Strategy, accounts: DraftAccount[]): string {
   const effect = strategy === "fill-first" ? "use it first" : `give it ${rule.multiplier}× its share`;
-  return `When ${targetLabel(rule, accounts)} has at least ${rule.min_left_percent}% left in ${windowLabels[rule.window]} and that window resets within ${formatWithin(rule.resets_within_minutes)}, ${effect}, ${scopeLabel(rule.ignore_priority)}.`;
+  const also = rule.also_window ? `, and ${alsoWindowLabels[rule.also_window]} has at least ${rule.also_min_left_percent}% left` : "";
+  return `When ${targetLabel(rule, accounts)} has at least ${rule.min_left_percent}% left in ${windowLabels[rule.window]} and that window resets within ${formatWithin(rule.resets_within_minutes)}${also}, ${effect}, ${scopeLabel(rule.ignore_priority)}.`;
 }
 
 // ---- Status -------------------------------------------------------------------
@@ -141,11 +177,22 @@ export function ruleStatus(
   if (active.length > 0) {
     const first = active.sort((a, b) => (parseDate(a.resets_at)?.getTime() ?? 0) - (parseDate(b.resets_at)?.getTime() ?? 0))[0]!;
     const more = active.length > 1 ? ` (+${active.length - 1} more)` : "";
-    return { tone: "active", text: `Active now · ${label(first.auth_id)}${which(first)} resets in ${until(first)} with ${left(first)} left${more}` };
+    const also = rule.also_window && first.also_left_percent !== undefined ? `; ${windowNames[rule.also_window]} has ${Math.round(first.also_left_percent)}%` : "";
+    return { tone: "active", text: `Active now · ${label(first.auth_id)}${which(first)} resets in ${until(first)} with ${left(first)} left${also}${more}` };
   }
 
   // Not active: explain using the account closest to qualifying.
-  const order: RuleReason[] = ["resets_later", "not_enough_left", "account_unavailable", "stale", "reset_passed", "no_data"];
+  const order: RuleReason[] = [
+    "also_not_enough_left",
+    "resets_later",
+    "not_enough_left",
+    "account_unavailable",
+    "also_stale",
+    "also_no_data",
+    "stale",
+    "reset_passed",
+    "no_data",
+  ];
   const best = [...evals].sort((a, b) => {
     const byReason = order.indexOf(a.reason) - order.indexOf(b.reason);
     if (byReason !== 0) return byReason;
@@ -158,6 +205,15 @@ export function ruleStatus(
       return { tone: "idle", text: `Not active now · ${name}${which(best)} resets in ${until(best)}` };
     case "not_enough_left":
       return { tone: "idle", text: `Not active now · ${name} has ${left(best)} left${which(best) ? ` in its${which(best)} window` : ""}` };
+    case "also_not_enough_left":
+      return {
+        tone: "idle",
+        text: `Not active now · ${name}'s ${windowNames[rule.also_window ?? "weekly"]} window has ${Math.round(best.also_left_percent ?? 0)}% left (needs ${rule.also_min_left_percent}%)`,
+      };
+    case "also_stale":
+      return { tone: "missing", text: `Not active · ${name}'s ${windowNames[rule.also_window ?? "weekly"]} quota is out of date` };
+    case "also_no_data":
+      return { tone: "missing", text: `Not active · no ${windowNames[rule.also_window ?? "weekly"]} quota reported for ${name}` };
     case "account_unavailable":
       return { tone: "idle", text: `Not active now · ${name} would qualify but can't serve right now` };
     case "stale":

@@ -654,6 +654,11 @@ type QuotaRule struct {
 	ResetsWithinMinutes int    `yaml:"resets-within-minutes" json:"resets-within-minutes"`
 	Multiplier          int    `yaml:"multiplier" json:"multiplier"`
 	IgnorePriority      bool   `yaml:"ignore-priority" json:"ignore-priority"`
+	// AlsoWindow optionally adds "and <AlsoWindow> has at least AlsoMinLeftPercent left", for
+	// example only boosting a 5-hour reset while the weekly window still has 40% left.
+	// Empty means no extra condition. It only gates the rule; it doesn't need to reset soon.
+	AlsoWindow         string `yaml:"also-window,omitempty" json:"also-window,omitempty"`
+	AlsoMinLeftPercent int    `yaml:"also-min-left-percent,omitempty" json:"also-min-left-percent,omitempty"`
 }
 
 // Validate reports the first problem with a rule, in words fit for the UI.
@@ -687,6 +692,21 @@ func (r QuotaRule) Validate() error {
 	}
 	if r.Multiplier < QuotaRuleMinMultiplier || r.Multiplier > QuotaRuleMaxMultiplier {
 		return fmt.Errorf("multiplier must be between %d and %d", QuotaRuleMinMultiplier, QuotaRuleMaxMultiplier)
+	}
+	switch r.AlsoWindow {
+	case "":
+		if r.AlsoMinLeftPercent != 0 {
+			return fmt.Errorf("choose a window for the extra quota condition")
+		}
+	case QuotaRuleWindowFiveHour, QuotaRuleWindowWeekly:
+		if r.AlsoWindow == r.Window {
+			return fmt.Errorf("the extra quota condition must check the other window")
+		}
+		if r.AlsoMinLeftPercent < 1 || r.AlsoMinLeftPercent > 100 {
+			return fmt.Errorf("quota left in the extra condition must be between 1 and 100%%")
+		}
+	default:
+		return fmt.Errorf("unknown quota window %q", r.AlsoWindow)
 	}
 	return nil
 }

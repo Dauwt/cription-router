@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DraftAccount, QuotaRule } from "./routing";
-import { boostsFrom, formatWithin, newRule, ruleSentence, ruleStatus, targetLabel, targetOptions, type RulesExplanation } from "./rules";
+import { boostsFrom, formatWithin, newRule, ruleSentence, ruleStatus, targetLabel, targetOptions, withAlso, withWindow, type RulesExplanation } from "./rules";
 
 const account = (id: string, label: string, provider = "claude", over: Partial<DraftAccount> = {}): DraftAccount => ({
   id,
@@ -86,5 +86,42 @@ describe("ruleStatus", () => {
   it("turns explain boosts into a map", () => {
     const boosts = boostsFrom({ at: at(0), rules: [], boosts: [{ auth_id: "b", multiplier: 3, ignore_priority: true, rule_ids: ["r1"] }] });
     expect(boosts.get("b")).toEqual({ multiplier: 3, ignorePriority: true });
+  });
+});
+
+describe("extra quota condition", () => {
+  const guarded: QuotaRule = { ...rule, also_window: "weekly", also_min_left_percent: 40 };
+
+  it("reads as part of the sentence", () => {
+    expect(ruleSentence(guarded, "round-robin", accounts)).toBe(
+      "When any Claude Code account has at least 30% left in its 5-hour window and that window resets within 30 min, and its weekly window has at least 40% left, give it 3× its share, even above its priority.",
+    );
+  });
+
+  it("is added on the other window, moved when the main window changes, and removable", () => {
+    expect(withAlso(rule, {})).toMatchObject({ also_window: "weekly", also_min_left_percent: 40 });
+    expect(withWindow(guarded, "weekly")).toMatchObject({ window: "weekly", also_window: "5h" });
+    expect(withAlso(guarded, null)).not.toHaveProperty("also_window");
+  });
+
+  it("explains a blocked rule and shows the extra window when active", () => {
+    const blocked = ruleStatus(
+      guarded,
+      explain([{ rule_id: "r1", auth_id: "b", active: false, reason: "also_not_enough_left", window: "5h", left_percent: 62, also_left_percent: 22, resets_at: at(18) }]),
+      accounts,
+      now,
+    );
+    expect(blocked).toEqual({ tone: "idle", text: "Not active now · Work's weekly window has 22% left (needs 40%)" });
+    const active = ruleStatus(
+      guarded,
+      explain([{ rule_id: "r1", auth_id: "b", active: true, reason: "active", window: "5h", left_percent: 62, also_left_percent: 68, resets_at: at(18) }]),
+      accounts,
+      now,
+    );
+    expect(active.text).toBe("Active now · Work resets in 18 m with 62% left; weekly has 68%");
+    expect(ruleStatus(guarded, explain([{ rule_id: "r1", auth_id: "b", active: false, reason: "also_no_data" }]), accounts, now)).toEqual({
+      tone: "missing",
+      text: "Not active · no weekly quota reported for Work",
+    });
   });
 });

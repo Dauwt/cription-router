@@ -397,3 +397,60 @@ func TestQuotaRuleValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestQuotaRuleAlsoCondition(t *testing.T) {
+	now := time.Now()
+	rule := soonRule("r")
+	rule.AlsoWindow, rule.AlsoMinLeftPercent = "weekly", 40
+	fiveHourSoon := QuotaWindowSnapshot{Kind: "5h", UsedPercent: 20, ResetsAt: now.Add(10 * time.Minute), ObservedAt: now}
+	weekly := func(used float64, observed time.Time) QuotaWindowSnapshot {
+		return QuotaWindowSnapshot{Kind: "weekly", UsedPercent: used, ResetsAt: now.Add(72 * time.Hour), ObservedAt: observed}
+	}
+	cases := []struct {
+		name    string
+		windows []QuotaWindowSnapshot
+		want    string
+	}{
+		{"weekly has room", []QuotaWindowSnapshot{fiveHourSoon, weekly(50, now)}, QuotaRuleActive},
+		{"weekly too low", []QuotaWindowSnapshot{fiveHourSoon, weekly(70, now)}, QuotaRuleAlsoNotEnoughLeft},
+		{"weekly missing", []QuotaWindowSnapshot{fiveHourSoon}, QuotaRuleAlsoNoData},
+		{"weekly stale", []QuotaWindowSnapshot{fiveHourSoon, weekly(10, now.Add(-time.Hour))}, QuotaRuleAlsoStale},
+		{"main condition decides first", []QuotaWindowSnapshot{{Kind: "5h", UsedPercent: 20, ResetsAt: now.Add(3 * time.Hour), ObservedAt: now}, weekly(70, now)}, QuotaRuleResetsLater},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := EvaluateQuotaRule(rule, "a", tc.windows, now)
+			if got.Reason != tc.want || got.Active != (tc.want == QuotaRuleActive) {
+				t.Fatalf("got %+v, want %s", got, tc.want)
+			}
+		})
+	}
+	if got := EvaluateQuotaRule(rule, "a", []QuotaWindowSnapshot{fiveHourSoon, weekly(70, now)}, now); got.AlsoLeftPercent == nil || *got.AlsoLeftPercent != 30 {
+		t.Fatalf("also_left_percent: %+v", got)
+	}
+
+	// Selection follows it: the weekly guard keeps a low account from being boosted.
+	f := newRuleFixture(t, &RoundRobinSelector{}, map[string]int{"a": 0, "b": 0})
+	f.setRules(rule)
+	f.source.set(f.id("a"), fiveHourSoon, weekly(70, now))
+	if counts := f.counts(20, nil); counts[f.id("a")] != 10 {
+		t.Fatalf("guarded rule must not boost, got %v", counts)
+	}
+	f.source.set(f.id("a"), fiveHourSoon, weekly(50, now))
+	if counts := f.counts(20, nil); counts[f.id("a")] != 15 {
+		t.Fatalf("rule with weekly room should boost 3×, got %v", counts)
+	}
+
+	for name, mutate := range map[string]func(*internalconfig.QuotaRule){
+		"same window":       func(r *internalconfig.QuotaRule) { r.AlsoWindow = "5h" },
+		"percent 0":         func(r *internalconfig.QuotaRule) { r.AlsoMinLeftPercent = 0 },
+		"percent no window": func(r *internalconfig.QuotaRule) { r.AlsoWindow = "" },
+		"bad window":        func(r *internalconfig.QuotaRule) { r.AlsoWindow = "daily" },
+	} {
+		r := rule
+		mutate(&r)
+		if r.Validate() == nil {
+			t.Errorf("%s: expected a validation error", name)
+		}
+	}
+}
