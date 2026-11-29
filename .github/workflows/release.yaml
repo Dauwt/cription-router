@@ -91,9 +91,35 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file "$updated_notes_file"
           fi
 
+  # The Cription Router web UI is built once and embedded into every binary (internal/webui).
+  build-ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Build web UI
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test
+          pnpm build
+          test -f ../internal/webui/assets/dist/index.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webui-dist
+          path: internal/webui/assets/dist
+          if-no-files-found: error
+
   build-hosted:
     name: build ${{ matrix.target }}
-    needs: prepare-release
+    needs: [prepare-release, build-ui]
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -131,6 +157,14 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
+      - name: Download web UI build
+        uses: actions/download-artifact@v4
+        with:
+          name: webui-dist
+          path: internal/webui/assets/dist
+      - name: Check web UI build
+        shell: bash
+        run: test -f internal/webui/assets/dist/index.html || { echo "web UI build missing; the binary would only serve the placeholder" >&2; exit 1; }
       - name: Refresh models catalog
         shell: bash
         run: bash .github/scripts/refresh-model-catalogs.sh
@@ -234,7 +268,7 @@ jobs:
 
   build-linux-glibc:
     name: build linux-${{ matrix.goarch }} glibc
-    needs: prepare-release
+    needs: [prepare-release, build-ui]
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -258,6 +292,14 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
+      - name: Download web UI build
+        uses: actions/download-artifact@v4
+        with:
+          name: webui-dist
+          path: internal/webui/assets/dist
+      - name: Check web UI build
+        shell: bash
+        run: test -f internal/webui/assets/dist/index.html || { echo "web UI build missing; the binary would only serve the placeholder" >&2; exit 1; }
       - name: Refresh models catalog
         shell: bash
         run: bash .github/scripts/refresh-model-catalogs.sh
@@ -370,7 +412,7 @@ jobs:
 
   build-linux-no-plugin:
     name: build linux-${{ matrix.goarch }} no-plugin
-    needs: prepare-release
+    needs: [prepare-release, build-ui]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -390,6 +432,14 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
+      - name: Download web UI build
+        uses: actions/download-artifact@v4
+        with:
+          name: webui-dist
+          path: internal/webui/assets/dist
+      - name: Check web UI build
+        shell: bash
+        run: test -f internal/webui/assets/dist/index.html || { echo "web UI build missing; the binary would only serve the placeholder" >&2; exit 1; }
       - name: Refresh models catalog
         shell: bash
         run: bash .github/scripts/refresh-model-catalogs.sh
@@ -489,7 +539,7 @@ jobs:
 
   build-freebsd:
     name: build ${{ matrix.target }}
-    needs: prepare-release
+    needs: [prepare-release, build-ui]
     runs-on: ubuntu-latest
     env:
       TARGET: ${{ matrix.target }}
@@ -518,6 +568,14 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
+      - name: Download web UI build
+        uses: actions/download-artifact@v4
+        with:
+          name: webui-dist
+          path: internal/webui/assets/dist
+      - name: Check web UI build
+        shell: bash
+        run: test -f internal/webui/assets/dist/index.html || { echo "web UI build missing; the binary would only serve the placeholder" >&2; exit 1; }
       - name: Refresh models catalog
         run: bash .github/scripts/refresh-model-catalogs.sh
       - name: Fetch tags

@@ -41,6 +41,11 @@ cd .. && go build ./cmd/server   # embeds the build
 If you build the server without building the UI first, `/ui/` shows a placeholder explaining how
 to build it. The router itself works the same either way.
 
+Release builds do this for you. The `Dockerfile` builds the UI in a Node stage and copies it into
+the Go stage. The release workflow builds it once (`build-ui` job) and every platform build
+downloads it and refuses to continue without `index.html`. Pull requests run the UI tests and
+build in their own job. The pnpm version is pinned in `package.json` (`packageManager`); Node 26.
+
 ## First run and sign-in
 
 - With no management password configured, `/ui/` shows a setup screen, but only to clients on

@@ -1,3 +1,18 @@
+# Cription Router web UI. The Go build embeds its output (internal/webui).
+FROM node:26-bookworm-slim AS webui
+
+RUN npm install -g pnpm@12.23.0
+
+WORKDIR /app/web
+
+COPY web/package.json web/pnpm-lock.yaml ./
+
+RUN pnpm install --frozen-lockfile
+
+COPY web/ ./
+
+RUN pnpm test && pnpm build && test -f /app/internal/webui/assets/dist/index.html
+
 FROM golang:1.26-bookworm AS builder
 
 WORKDIR /app
@@ -9,6 +24,8 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
+
+COPY --from=webui /app/internal/webui/assets/dist ./internal/webui/assets/dist
 
 ARG VERSION=dev
 ARG COMMIT=none

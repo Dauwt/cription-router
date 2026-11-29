@@ -129,3 +129,9 @@ Later: phone layout, light theme, an **Advanced** tab for inherited features (up
   A rule can add one extra condition on the other window ("and its weekly window has at
   least 40% left"). It only gates the rule; missing or outdated data for that window keeps
   the rule off, and the status line names the window that blocked it.
+- **Step 9.** Shipped builds embed the UI. The `Dockerfile` has a `node:26` stage that runs
+  `pnpm test` and `pnpm build`, then copies `internal/webui/assets/dist` into the Go stage
+  (`.dockerignore` keeps local `node_modules` and builds out). `release.yaml` builds the UI once
+  in `build-ui` and every platform job downloads the artifact and checks for `index.html` before
+  `go build`, so a release can't silently ship the placeholder. `pr-test-build.yml` gains a `web`
+  job (install, test, build). pnpm is pinned through `packageManager` in `web/package.json`.
