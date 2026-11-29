@@ -4,6 +4,7 @@ import { AccountsPage } from "./pages/AccountsPage";
 import { PlaceholderPage } from "./pages/Placeholder";
 import { OverviewPage } from "./pages/OverviewPage";
 import { RoutingPage } from "./pages/RoutingPage";
+import { QuotaPage } from "./pages/QuotaPage";
 
 const router = createBrowserRouter(
   [
@@ -15,16 +16,7 @@ const router = createBrowserRouter(
         { path: "overview", element: <OverviewPage /> },
         { path: "accounts", element: <AccountsPage /> },
         { path: "routing", element: <RoutingPage /> },
-        {
-          path: "quota",
-          element: (
-            <PlaceholderPage
-              title="Quota"
-              description="Every account's limits and when they reset."
-              planned={["Reset calendar in 5-hour and weekly modes", "Both windows per account with exact reset times", "Refresh all"]}
-            />
-          ),
-        },
+        { path: "quota", element: <QuotaPage /> },
         {
           path: "activity",
           element: (

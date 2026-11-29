@@ -132,6 +132,8 @@ export const endpoints = {
   oauthCallback: "/v8/management/oauth/callback",
   oauthSession: "/v8/management/oauth/session",
   routing: "/v8/management/routing",
+  quota: "/v8/management/quota",
+  quotaRefresh: "/v8/management/quota/refresh",
 } as const;
 
 export type OAuthStart = {
@@ -151,3 +153,27 @@ export type OAuthStatus =
   | { status: "ok"; auth_id?: string; verification_error?: string };
 
 export type ModelList = { models: Array<{ id: string; display_name?: string; owned_by?: string }> };
+
+export type QuotaWindow = {
+  id: string;
+  label: string;
+  kind: "5h" | "weekly" | "monthly" | "daily" | "other";
+  /** 0–100, or null when the provider didn't report usage. */
+  used_percent: number | null;
+  resets_at: string | null;
+  /** 0 when unknown. */
+  window_seconds: number;
+};
+
+export type AccountQuota = {
+  auth_id: string;
+  name: string;
+  provider: string;
+  supported: boolean;
+  plan?: string;
+  windows: QuotaWindow[];
+  observed_at: string | null;
+  error?: { kind: "reconnect" | "verify" | "unsupported" | "no_data" | "failed"; message: string; url?: string };
+};
+
+export type QuotaList = { accounts: AccountQuota[] };

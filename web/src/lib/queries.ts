@@ -1,10 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { needsSignIn } from "./accounts";
-import { api, endpoints, type Credential, type CredentialList, type ServerInfo } from "./api";
+import { api, endpoints, type AccountQuota, type Credential, type CredentialList, type QuotaList, type ServerInfo } from "./api";
 
 export const queryKeys = {
   credentials: ["credentials"] as const,
   serverInfo: ["server-info"] as const,
+  quota: ["quota"] as const,
 };
 
 /** All connected accounts. Shared by the sidebar badge and the pages, so it's fetched once. */
@@ -27,4 +29,40 @@ export function useServerInfo() {
 /** Accounts that are switched on but can't currently serve traffic. */
 export function needsAttention(account: Credential): boolean {
   return !account.disabled && (account.status === "error" || account.unavailable || needsSignIn(account));
+}
+
+/**
+ * Quota for every account. The router fetches from providers itself and caches for 5 minutes,
+ * so polling every minute is cheap.
+ */
+export function useQuota() {
+  return useQuery({
+    queryKey: queryKeys.quota,
+    queryFn: () => api<QuotaList>(endpoints.quota),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+}
+
+export function quotaByAccount(list: QuotaList | undefined): Map<string, AccountQuota> {
+  return new Map((list?.accounts ?? []).map((q) => [q.auth_id, q]));
+}
+
+/** Ask the router to re-read quota now (all accounts, or the named ones). */
+export function useRefreshQuota() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (names?: string[]) => api<QuotaList>(endpoints.quotaRefresh, { method: "POST", body: names ? { names } : {} }),
+    onSuccess: (data) => queryClient.setQueryData(queryKeys.quota, data),
+  });
+}
+
+/** Current time, re-rendering every `intervalMs` so countdowns stay live. */
+export function useNow(intervalMs = 30_000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), intervalMs);
+    return () => window.clearInterval(id);
+  }, [intervalMs]);
+  return now;
 }

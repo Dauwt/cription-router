@@ -80,3 +80,12 @@ Later: phone layout, light theme, an **Advanced** tab for inherited features (up
   on Apply, rewriting priorities only when tiers actually change. Shares and the "In practice"
   sentences are computed per provider (`src/lib/routing.ts`), matching the scheduler: best tier
   first; fill-first by account id inside a tier; weighted by weight; round-robin evenly.
+- **Step 4.** `GET /v8/management/quota` and `POST /v8/management/quota/refresh` read each
+  account's usage from its provider on the server (the old panel did this in the browser), using the
+  account's own token, refreshed first if expired. Supported: Claude (`/api/oauth/usage` +
+  `/api/oauth/profile` for the plan), Codex (`wham/usage`), Antigravity
+  (`retrieveUserQuotaSummary` + `loadCodeAssist`), xAI (`billing`). Others report
+  `unsupported`. Results are cached for 5 minutes; a manual refresh re-reads at most every 30 s
+  per account. Windows are normalised (`used_percent`, `resets_at`, `window_seconds`, `kind`).
+  The reset calendar tiles windows backwards and forwards from the reset time across the range
+  (5-hour mode: 3 days; weekly: 2 weeks from Sunday).

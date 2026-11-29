@@ -4,7 +4,9 @@ import { api, endpoints, type Credential } from "../lib/api";
 import { accountName, groupByProvider, planLabel, readiness } from "../lib/accounts";
 import { useConnect } from "../lib/connect";
 import { getProvider } from "../lib/providers";
-import { queryKeys, useCredentials } from "../lib/queries";
+import { quotaByAccount, queryKeys, useCredentials, useQuota } from "../lib/queries";
+import type { AccountQuota } from "../lib/api";
+import { QuotaMiniBars } from "../components/QuotaWindows";
 import { AccountDrawer } from "../components/AccountDrawer";
 import { ProviderIcon } from "../components/ProviderIcon";
 import { Welcome } from "../components/Welcome";
@@ -15,6 +17,8 @@ export function AccountsPage() {
   const toast = useToast();
   const { connect } = useConnect();
   const credentials = useCredentials();
+  const quota = useQuota();
+  const quotas = quotaByAccount(quota.data);
   const accounts = credentials.data?.files ?? [];
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = accounts.find((a) => a.id === selectedId) ?? null;
@@ -60,6 +64,7 @@ export function AccountsPage() {
                   key={account.id}
                   account={account}
                   name={accountName(account, accounts)}
+                  quota={quotas.get(account.id)}
                   selected={account.id === selectedId}
                   busy={setEnabled.isPending && setEnabled.variables?.account.id === account.id}
                   onOpen={() => setSelectedId(account.id)}
@@ -71,7 +76,7 @@ export function AccountsPage() {
         ))}
       </div>
 
-      <AccountDrawer account={selected} accounts={accounts} onClose={() => setSelectedId(null)} />
+      <AccountDrawer account={selected} accounts={accounts} quota={selected ? quotas.get(selected.id) : undefined} onClose={() => setSelectedId(null)} />
     </>
   );
 }
@@ -79,6 +84,7 @@ export function AccountsPage() {
 function AccountRow({
   account,
   name,
+  quota,
   selected,
   busy,
   onOpen,
@@ -86,13 +92,14 @@ function AccountRow({
 }: {
   account: Credential;
   name: string;
+  quota?: AccountQuota;
   selected: boolean;
   busy: boolean;
   onOpen: () => void;
   onToggle: (enabled: boolean) => void;
 }) {
   const state = readiness(account);
-  const plan = planLabel(account);
+  const plan = quota?.plan || planLabel(account);
   return (
     <div
       onClick={onOpen}
@@ -112,6 +119,7 @@ function AccountRow({
           {state.detail && state.tone !== "ok" && <span className="truncate text-dim">· {state.detail}</span>}
         </span>
       </button>
+      <QuotaMiniBars quota={quota} className="w-44 shrink-0" />
       <div onClick={(e) => e.stopPropagation()}>
         <Switch checked={!account.disabled} onChange={onToggle} disabled={busy} label={`Use ${name}`} />
       </div>

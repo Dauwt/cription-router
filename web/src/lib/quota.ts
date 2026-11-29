@@ -1,0 +1,103 @@
+import type { AccountQuota, QuotaWindow } from "./api";
+import { parseDate } from "./format";
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+/** Fraction left (0–1), or null when the provider didn't report usage. */
+export function remaining(window: QuotaWindow): number | null {
+  return window.used_percent === null ? null : Math.min(1, Math.max(0, 1 - window.used_percent / 100));
+}
+
+/**
+ * The two windows shown everywhere (5-hour and weekly), plus the rest ("extra limits").
+ * Weekly prefers the general weekly window over model-specific ones (Opus, Sonnet).
+ */
+export function mainWindows(quota: AccountQuota | undefined): { fiveHour?: QuotaWindow; weekly?: QuotaWindow; extra: QuotaWindow[] } {
+  const windows = quota?.windows ?? [];
+  const fiveHour = windows.find((w) => w.id === "five-hour") ?? windows.find((w) => w.kind === "5h");
+  const weekly =
+    windows.find((w) => w.id === "weekly") ??
+    windows.find((w) => w.kind === "weekly" && w !== fiveHour) ??
+    windows.find((w) => w.kind === "monthly" && w !== fiveHour);
+  return { fiveHour, weekly, extra: windows.filter((w) => w !== fiveHour && w !== weekly) };
+}
+
+// ---- Reset calendar ---------------------------------------------------------------
+
+export type CalendarMode = "session" | "weekly";
+
+export type Span = { start: number; end: number };
+
+/**
+ * Visible range. Weekly: two weeks from the Sunday of this week, moving a week per step.
+ * Session (5-hour): three days from today's midnight, moving a day per step.
+ */
+export function calendarSpan(mode: CalendarMode, offset: number, now: number): Span {
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  if (mode === "session") {
+    const start = new Date(today);
+    start.setDate(start.getDate() + offset);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 3);
+    return { start: start.getTime(), end: end.getTime() };
+  }
+  const start = new Date(today);
+  start.setDate(start.getDate() - start.getDay() + offset * 7);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 14);
+  return { start: start.getTime(), end: end.getTime() };
+}
+
+/** Day boundaries inside a span (local time), for the axis. */
+export function spanDays(span: Span): Date[] {
+  const days: Date[] = [];
+  const cursor = new Date(span.start);
+  while (cursor.getTime() < span.end && days.length < 31) {
+    days.push(new Date(cursor));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return days;
+}
+
+export type TiledWindow = { start: number; end: number; state: "past" | "live" | "next" };
+
+/**
+ * Tile consecutive windows of `length` ms, anchored on a known reset time, across the
+ * whole span (backwards and forwards), so a lane is filled edge to edge.
+ */
+export function tileWindows(resetAt: number, length: number, span: Span, now: number): TiledWindow[] {
+  if (!Number.isFinite(resetAt) || !(length > 0) || !(span.end > span.start)) return [];
+  if (Math.ceil((span.end - span.start) / length) + 2 > 1000) return [];
+  let end = resetAt + Math.ceil((span.start - resetAt) / length) * length;
+  const tiles: TiledWindow[] = [];
+  while (end - length < span.end) {
+    const start = end - length;
+    tiles.push({ start, end, state: end <= now ? "past" : start <= now ? "live" : "next" });
+    end += length;
+  }
+  return tiles;
+}
+
+/** Which window a calendar lane draws for an account in this mode (needs a reset time and a length). */
+export function laneWindow(quota: AccountQuota, mode: CalendarMode): QuotaWindow | undefined {
+  const usable = quota.windows.filter((w) => w.resets_at && w.window_seconds > 0);
+  if (mode === "session") {
+    return usable.find((w) => w.id === "five-hour") ?? usable.find((w) => w.kind === "5h");
+  }
+  const preferred = usable.find((w) => w.id === "weekly");
+  if (preferred) return preferred;
+  const maxSeconds = 14 * 24 * 3600;
+  return usable
+    .filter((w) => w.window_seconds <= maxSeconds && w.kind !== "5h")
+    .sort((a, b) => b.window_seconds - a.window_seconds || (parseDate(a.resets_at)?.getTime() ?? 0) - (parseDate(b.resets_at)?.getTime() ?? 0))[0];
+}
+
+/** Position helpers: percentage of the span. */
+export function spanPercent(t: number, span: Span): number {
+  return ((t - span.start) / (span.end - span.start)) * 100;
+}
+
+export const calendarDays = { session: 3, weekly: 14 } as const;
+export const msPerDay = DAY;

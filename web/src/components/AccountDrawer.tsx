@@ -1,11 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, endpoints, type Credential, type ModelList } from "../lib/api";
+import { api, endpoints, type AccountQuota, type Credential, type ModelList } from "../lib/api";
 import { accountName, needsSignIn, planLabel, readiness, recentCounts } from "../lib/accounts";
 import { useConnect } from "../lib/connect";
 import { formatCount, formatSince, parseDate } from "../lib/format";
 import { getProvider } from "../lib/providers";
-import { queryKeys } from "../lib/queries";
+import { queryKeys, useNow, useRefreshQuota } from "../lib/queries";
+import { mainWindows } from "../lib/quota";
+import { QuotaWindowRow } from "./QuotaWindows";
 import { rankOf } from "../lib/routing";
 import { ProviderIcon } from "./ProviderIcon";
 import { Button, cx, Drawer, ErrorText, Input, Modal, Spinner, StatusDot, useToast } from "./ui";
@@ -13,10 +15,12 @@ import { Button, cx, Drawer, ErrorText, Input, Modal, Spinner, StatusDot, useToa
 export function AccountDrawer({
   account,
   accounts,
+  quota,
   onClose,
 }: {
   account: Credential | null;
   accounts: Credential[];
+  quota?: AccountQuota;
   onClose: () => void;
 }) {
   // Keep the last account while the drawer animates closed.
@@ -39,12 +43,12 @@ export function AccountDrawer({
       }
       description={shown ? `${getProvider(shown.provider).name} account details` : undefined}
     >
-      {shown && <DrawerBody key={shown.id} account={shown} accounts={accounts} onClose={onClose} />}
+      {shown && <DrawerBody key={shown.id} account={shown} accounts={accounts} quota={account ? quota : undefined} onClose={onClose} />}
     </Drawer>
   );
 }
 
-function DrawerBody({ account, accounts, onClose }: { account: Credential; accounts: Credential[]; onClose: () => void }) {
+function DrawerBody({ account, accounts, quota, onClose }: { account: Credential; accounts: Credential[]; quota?: AccountQuota; onClose: () => void }) {
   const connect = useConnect();
   // The connect modal is its own dialog; close the drawer first so the two don't compete for focus.
   const reconnect = (target: Credential) => {
@@ -52,7 +56,7 @@ function DrawerBody({ account, accounts, onClose }: { account: Credential; accou
     onClose();
   };
   const state = readiness(account);
-  const plan = planLabel(account);
+  const plan = quota?.plan || planLabel(account);
   const recent = recentCounts(account);
   const signIn = needsSignIn(account) || account.status === "error";
   const problem = account.refresh_error?.message || (state.tone !== "ok" ? state.detail : undefined);
@@ -96,6 +100,8 @@ function DrawerBody({ account, accounts, onClose }: { account: Credential; accou
         {refreshed && <Row label="Token refreshed">{formatSince(refreshed)}</Row>}
         {problem && <Row label="Last problem">{<span className="text-muted">{problem}</span>}</Row>}
       </dl>
+
+      <QuotaSection account={account} quota={quota} />
 
       <ModelsList account={account} />
 
@@ -253,5 +259,36 @@ function RemoveAccount({ account, name, onRemoved }: { account: Credential; name
         </div>
       </Modal>
     </>
+  );
+}
+
+function QuotaSection({ account, quota }: { account: Credential; quota?: AccountQuota }) {
+  const refresh = useRefreshQuota();
+  const toast = useToast();
+  const now = useNow();
+  const { fiveHour, weekly, extra } = mainWindows(quota);
+  const windows = [fiveHour, weekly, ...extra].filter((w) => w !== undefined);
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] font-medium tracking-[0.08em] text-muted uppercase">Quota</span>
+        {quota?.supported && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="-mr-2"
+            disabled={refresh.isPending}
+            onClick={() => refresh.mutate([account.id], { onError: (e) => toast.show(`Couldn't refresh quota: ${e.message}`, "error") })}
+          >
+            {refresh.isPending ? <Spinner className="size-3" /> : "↻"} Refresh quota
+          </Button>
+        )}
+      </div>
+      {windows.length > 0 ? (
+        windows.map((window) => <QuotaWindowRow key={window.id} window={window} now={now} />)
+      ) : (
+        <p className="text-[13px] text-muted">{!quota ? "Checking…" : (quota.error?.message ?? "No quota reported for this account.")}</p>
+      )}
+    </section>
   );
 }
