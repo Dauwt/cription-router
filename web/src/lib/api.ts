@@ -131,6 +131,7 @@ export const endpoints = {
   oauthStatus: "/v8/management/oauth/status",
   oauthCallback: "/v8/management/oauth/callback",
   oauthSession: "/v8/management/oauth/session",
+  routing: "/v8/management/routing",
 } as const;
 
 export type OAuthStart = {

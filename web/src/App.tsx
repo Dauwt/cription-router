@@ -3,6 +3,7 @@ import { Layout } from "./components/Layout";
 import { AccountsPage } from "./pages/AccountsPage";
 import { PlaceholderPage } from "./pages/Placeholder";
 import { OverviewPage } from "./pages/OverviewPage";
+import { RoutingPage } from "./pages/RoutingPage";
 
 const router = createBrowserRouter(
   [
@@ -13,21 +14,7 @@ const router = createBrowserRouter(
         { index: true, element: <Navigate to="/overview" replace /> },
         { path: "overview", element: <OverviewPage /> },
         { path: "accounts", element: <AccountsPage /> },
-        {
-          path: "routing",
-          element: (
-            <PlaceholderPage
-              title="Routing"
-              description="Choose how your subscriptions share traffic."
-              planned={[
-                "Presets: Primary + backup, Spread evenly, Custom split",
-                "Priority tiers and per-account weights in one pooled table",
-                "Keep conversations on one account",
-                "Quota rules written as sentences",
-              ]}
-            />
-          ),
-        },
+        { path: "routing", element: <RoutingPage /> },
         {
           path: "quota",
           element: (

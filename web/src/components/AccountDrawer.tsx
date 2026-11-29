@@ -6,6 +6,7 @@ import { useConnect } from "../lib/connect";
 import { formatCount, formatSince, parseDate } from "../lib/format";
 import { getProvider } from "../lib/providers";
 import { queryKeys } from "../lib/queries";
+import { rankOf } from "../lib/routing";
 import { ProviderIcon } from "./ProviderIcon";
 import { Button, cx, Drawer, ErrorText, Input, Modal, Spinner, StatusDot, useToast } from "./ui";
 
@@ -84,7 +85,8 @@ function DrawerBody({ account, accounts, onClose }: { account: Credential; accou
           </span>
         </Row>
         <Row label="Routing">
-          Priority {account.priority ?? 0}
+          Priority {rankOf(account, accounts)}
+          {rankOf(account, accounts) === 1 && <span className="text-muted"> (preferred)</span>}
           {account.weight !== undefined && <span className="text-muted"> · weight {account.weight}</span>}
         </Row>
         <Row label="Last 3 hours">

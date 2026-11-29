@@ -74,3 +74,9 @@ Later: phone layout, light theme, an **Advanced** tab for inherited features (up
   login (`/anthropic|codex|antigravity|devin/callback`) is rendered by
   `internal/api/oauth_callback_page.go` in the same olive style, with honest states (signed in and
   closing itself, cancelled, provider error, incomplete link).
+- **Step 3.** `GET/PUT /v8/management/routing` reads and applies a whole routing draft (strategy,
+  session stickiness, per-account priority and weight), validating everything before writing.
+  The UI works in ranks (1 = preferred) and converts to backend priorities (higher = preferred)
+  on Apply, rewriting priorities only when tiers actually change. Shares and the "In practice"
+  sentences are computed per provider (`src/lib/routing.ts`), matching the scheduler: best tier
+  first; fill-first by account id inside a tier; weighted by weight; round-robin evenly.
