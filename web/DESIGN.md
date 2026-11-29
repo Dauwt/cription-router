@@ -153,7 +153,9 @@ Later: phone layout, light theme, an **Advanced** tab for inherited features (up
 Each account drawer has Details and Appearance sections. Appearance edits are a
 local preview until Save appearance succeeds; Cancel, switching sections, or
 closing the drawer discards the preview. Reset to default is also a draft until
-saved. A failed request keeps the preview available to retry.
+saved. A failed request keeps the preview available to retry. After writing, the UI
+reads the credential list and verifies the saved appearance before showing success.
+A stale or incompatible backend cannot silently revert an optimistic UI update.
 
 `PATCH /v8/management/credentials/fields` accepts `appearance` as a complete
 object of preset IDs (`icon`, `accent`, `background`, `foreground`), or `null`
@@ -171,10 +173,10 @@ reassign colors. Users may choose the same accent for multiple accounts; names
 and icons continue to identify them. Every offered icon foreground/background
 combination is tested for at least 3:1 contrast, including provider defaults.
 
-AccountIcon and AccountAccent are shared across Accounts, Overview, Routing,
+AccountIcon is shared across Accounts, Overview, Routing,
 Quota and Activity. ProviderIcon remains for provider-level choices such as
-Connect account. Account accents color chart segments, legends, activity rows,
-and reset-calendar lanes. Status dots, low-quota warnings, and remaining-quota
+Connect account. Account accents color chart segments, legends, and reset-calendar lanes.
+Account names have no accent squares. Status dots, low-quota warnings, and remaining-quota
 meters retain their status colors. Every connected account now gets its own
 chart series, including the seventh and later accounts. Deleted accounts'
 history is grouped as Removed accounts with a neutral color. This replaces the

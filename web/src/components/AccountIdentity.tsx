@@ -23,13 +23,3 @@ export function AccountIcon({
     />
   );
 }
-
-export function AccountAccent({ account }: { account: AppearanceAccount }) {
-  return (
-    <span
-      aria-hidden
-      className="mr-1.5 inline-block size-[7px] shrink-0 rounded-[2px] align-middle"
-      style={{ background: resolveAppearance(account).color }}
-    />
-  );
-}

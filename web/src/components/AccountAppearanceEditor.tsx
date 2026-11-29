@@ -19,7 +19,7 @@ import {
 } from "../lib/appearance";
 import { getProvider } from "../lib/providers";
 import { queryKeys } from "../lib/queries";
-import { AccountAccent, AccountIcon } from "./AccountIdentity";
+import { AccountIcon } from "./AccountIdentity";
 import { Button, cx, ErrorText, useToast } from "./ui";
 
 /** Local draft only; a failed save leaves the draft intact and never changes other views. */
@@ -50,26 +50,36 @@ export function AccountAppearanceEditor({
     setDraft((prev) => ({ ...prev, ...patch }));
   };
   const save = useMutation({
-    mutationFn: (appearance: AccountAppearance | null) =>
-      api(endpoints.credentialFields, {
+    mutationFn: async (appearance: AccountAppearance | null) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.credentials });
+      await api(endpoints.credentialFields, {
         method: "PATCH",
         body: { name: account.name, appearance },
-      }),
-    onSuccess: (_data, appearance) => {
-      // Make every mounted view consistent immediately, then reconcile with the server.
-      queryClient.setQueryData<CredentialList>(
-        queryKeys.credentials,
-        (list) =>
-          list && {
-            ...list,
-            files: list.files.map((a) =>
-              a.id === account.id
-                ? { ...a, appearance: appearance ?? undefined }
-                : a,
-            ),
-          },
-      );
-      void queryClient.invalidateQueries({ queryKey: queryKeys.credentials });
+      });
+      // Older backends accept arbitrary metadata but omit appearance from the
+      // credential list. A successful PATCH alone does not prove it is usable.
+      const list = await api<CredentialList>(endpoints.credentials);
+      const saved = list.files.find((a) => a.id === account.id);
+      if (!saved)
+        throw new Error(
+          "This account is no longer connected. Refresh Accounts before trying again.",
+        );
+      if (
+        appearance
+          ? !saved.appearance || !sameAppearance(saved.appearance, appearance)
+          : Boolean(saved.appearance)
+      ) {
+        throw new Error(
+          "The router did not return the saved appearance. Update or restart the router, then try again.",
+        );
+      }
+      return list;
+    },
+    onSuccess: async (list) => {
+      // Ignore any poll started during the write and publish the server's actual
+      // state. Never replace it with an unverified copy of the local draft.
+      await queryClient.cancelQueries({ queryKey: queryKeys.credentials });
+      queryClient.setQueryData(queryKeys.credentials, list);
       toast.show("Appearance saved.");
       onDone();
     },
@@ -113,7 +123,6 @@ export function AccountAppearanceEditor({
         <AccountIcon account={preview} size={52} />
         <div className="min-w-0">
           <div className="truncate font-serif text-[19px]">
-            <AccountAccent account={preview} />
             {accountName(account, accounts)}
           </div>
           <p className="mt-0.5 text-[11px] text-muted">
@@ -148,7 +157,7 @@ export function AccountAppearanceEditor({
         onChange={(accent) => choose({ accent })}
       />
       <p className="-mt-3 text-[11px] text-muted">
-        Used in charts, legends and account markers.
+        Used in charts, legends and the reset calendar.
       </p>
       <ColorChoices
         label="Icon background"

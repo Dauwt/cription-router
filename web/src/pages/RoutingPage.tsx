@@ -26,7 +26,7 @@ import {
   type RoutingSettings,
   type Share,
 } from "../lib/routing";
-import { AccountAccent, AccountIcon } from "../components/AccountIdentity";
+import { AccountIcon } from "../components/AccountIdentity";
 import { Button, cx, ErrorText, Modal, PageHeader, SectionLabel, Segmented, Skeleton, Slider, StatusDot, Stepper, Surface, Switch, useToast } from "../components/ui";
 
 const presets: Array<{ id: Preset; title: string; hint: string }> = [
@@ -443,7 +443,7 @@ function Row({
       </span>
       <AccountIcon account={account} size={22} />
       <span className="min-w-0">
-        <span className="block truncate font-serif text-[15px]"><AccountAccent account={account} />{account.label}</span>
+        <span className="block truncate font-serif text-[15px]">{account.label}</span>
         <span className="block text-[11px] text-muted">{getProvider(account.provider).name}</span>
         {status && status.tone !== "ok" && (
           <span className="flex items-center gap-1.5 text-[11px] text-muted">

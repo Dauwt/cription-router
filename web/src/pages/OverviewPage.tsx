@@ -9,7 +9,7 @@ import { formatCount, formatUntil } from "../lib/format";
 import { attentionItems, headline, topAccounts, trafficShares, type AttentionItem } from "../lib/overview";
 import { quotaByAccount, useCredentials, useNow, useQuota, useUsageHistory, type UsageRange } from "../lib/queries";
 import { normalizeStrategy, presetFor, presetTitles, type RoutingSettings } from "../lib/routing";
-import { AccountAccent, AccountIcon } from "../components/AccountIdentity";
+import { AccountIcon } from "../components/AccountIdentity";
 import { AccountStatus } from "../components/AccountStatus";
 import { accountRowHeight, quotaMiniWidth, QuotaMiniBars } from "../components/QuotaWindows";
 import { UpcomingResets } from "../components/ResetCalendar";
@@ -124,7 +124,7 @@ export function AccountsPanel({ accounts, quotas, shares }: { accounts: Credenti
               >
                 <AccountIcon account={account} size={32} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-serif text-[16px]"><AccountAccent account={account} />{accountName(account, accounts)}</span>
+                  <span className="block truncate font-serif text-[16px]">{accountName(account, accounts)}</span>
                   <AccountStatus account={account} quota={quotas.get(account.id)} className="text-[11px]" />
                 </span>
                 <QuotaMiniBars quota={quotas.get(account.id)} barWidth={126} className="shrink-0" />
@@ -164,7 +164,7 @@ function AttentionPanel({ items, now }: { items: AttentionItem[]; now: number })
             <li key={`${item.account.id}-${item.kind}`} className="rounded-lg bg-surface-2/60 p-3.5">
               <div className="flex items-center gap-2">
                 <AccountIcon account={item.account} size={18} />
-                <span className="font-serif text-[15px]"><AccountAccent account={item.account} />{item.name}</span>
+                <span className="font-serif text-[15px]">{item.name}</span>
                 <StatusDot tone={item.blocking ? "danger" : "warn"} className="ml-auto" />
               </div>
               <p className="mt-1.5 text-[13px] text-ink">{item.title}</p>

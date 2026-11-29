@@ -9,7 +9,7 @@ import type { AccountQuota } from "../lib/api";
 import { AccountStatus } from "../components/AccountStatus";
 import { accountRowHeight, QuotaMiniBars } from "../components/QuotaWindows";
 import { AccountDrawer } from "../components/AccountDrawer";
-import { AccountAccent, AccountIcon } from "../components/AccountIdentity";
+import { AccountIcon } from "../components/AccountIdentity";
 import { Welcome } from "../components/Welcome";
 import { Button, ErrorText, PageHeader, SectionLabel, Skeleton, Switch, useToast } from "../components/ui";
 
@@ -127,7 +127,7 @@ export function AccountRow({
       <AccountIcon account={account} size={40} />
       {/* The name is the keyboard-accessible way to open the drawer; the whole row is clickable too. */}
       <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left focus-visible:outline-offset-4">
-        <span className="block truncate font-serif text-[17px]"><AccountAccent account={account} />{name}</span>
+        <span className="block truncate font-serif text-[17px]">{name}</span>
         <AccountStatus account={account} quota={quota} className="mt-0.5" />
       </button>
       <QuotaMiniBars quota={quota} className="shrink-0" />

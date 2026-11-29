@@ -4,7 +4,7 @@ import { accountName } from "../lib/accounts";
 import { formatClock, parseDate } from "../lib/format";
 import { resolveAppearance } from "../lib/appearance";
 import { calendarSpan, laneWindow, mainWindows, remaining, spanColumns, spanDays, spanPercent, tileWindows, upcomingSpan, type CalendarMode, type Column, type Span } from "../lib/quota";
-import { AccountAccent, AccountIcon } from "./AccountIdentity";
+import { AccountIcon } from "./AccountIdentity";
 import { cx, LOW_QUOTA, Segmented, Surface } from "./ui";
 
 const modeOptions = [
@@ -211,7 +211,7 @@ function Lane({
       <div className={cx("flex shrink-0 flex-col justify-center gap-1.5 py-3", compact ? "px-5" : "px-6")} style={{ width: headWidth }}>
         <div className="flex min-w-0 items-center gap-2">
           <AccountIcon account={account} size={20} />
-          <span className="truncate font-serif text-[15px]"><AccountAccent account={account} />{accountName(account, accounts)}</span>
+          <span className="truncate font-serif text-[15px]">{accountName(account, accounts)}</span>
           {quota.plan && <span className="shrink-0 text-[10.5px] text-muted">{quota.plan}</span>}
         </div>
         <div className="flex flex-wrap gap-1">

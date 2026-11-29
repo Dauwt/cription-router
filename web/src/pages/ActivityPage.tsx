@@ -108,7 +108,6 @@ export function ActivityPage() {
                 <tr key={row.id} className={index % 2 === 0 ? "bg-surface-2/40" : undefined}>
                   <td className="px-5 py-2.5">
                     <span className="flex items-center gap-2.5">
-                      <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: row.color }} />
                       {accountsById.get(row.id) && <AccountIcon account={accountsById.get(row.id)!} size={18} />}
                       <span className="truncate font-serif text-[15px]">{row.label}</span>
                     </span>
