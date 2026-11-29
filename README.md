@@ -82,6 +82,13 @@ Download the archive for your system from [Releases](https://github.com/Dauwt/cr
 
 On Windows, keep `cription-router.exe` and `cription-routerw.exe` in the same folder and run `cription-router.exe service install`.
 
+Files downloaded in a browser are marked as coming from the internet, and the builds aren't signed yet:
+
+- **macOS** may say the app "can't be opened". Run `xattr -d com.apple.quarantine ./cription-router` once.
+- **Windows** may show "Windows protected your PC". Choose **More info → Run anyway**, or right-click the zip before unpacking, open **Properties**, and tick **Unblock**.
+
+The install commands above don't run into this.
+
 ## Get started
 
 1. **Open the web interface.** The installer opens it for you. Otherwise run `cription-router open`, or go to the address it printed (usually `http://localhost:8317/ui/`). The first time, choose a password.
