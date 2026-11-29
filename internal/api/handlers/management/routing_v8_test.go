@@ -87,7 +87,8 @@ func TestRoutingV8AppliesDraft(t *testing.T) {
 	}
 
 	cfgText, _ := os.ReadFile(configPath)
-	if !strings.Contains(string(cfgText), "fill-first") || !strings.Contains(string(cfgText), "session-affinity: true") || !strings.Contains(string(cfgText), "# routing test") {
+	// Session affinity is on by default, so true needs no key of its own.
+	if parsed, err := config.ParseConfigBytes(cfgText); err != nil || !strings.Contains(string(cfgText), "fill-first") || !parsed.Routing.SessionAffinity || !strings.Contains(string(cfgText), "# routing test") {
 		t.Fatalf("config.yaml after apply:\n%s", cfgText)
 	}
 	a := readAuthFile(t, authDir, "claude-a.json")

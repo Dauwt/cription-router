@@ -10,6 +10,8 @@ import {
   moveInOrder,
   setRank,
   setWeight,
+  type Boosts,
+  type QuotaRule,
   type RoutingDraft,
 } from "./routing";
 
@@ -135,5 +137,83 @@ describe("diffRouting / countChanges", () => {
     const update = diffRouting(base(), draft)!;
     expect(update.strategy).toBe("round-robin");
     expect(update.session_affinity).toBe(true);
+  });
+});
+
+const rule = (over: Partial<QuotaRule> = {}): QuotaRule => ({
+  id: "r1",
+  target: "provider",
+  provider: "claude",
+  window: "5h",
+  min_left_percent: 30,
+  resets_within_minutes: 30,
+  multiplier: 3,
+  ignore_priority: false,
+  ...over,
+});
+
+const pct = (draft: RoutingDraft, boosts: Boosts) =>
+  Object.fromEntries([...computeShares(draft, boosts)].map(([id, s]) => [id, s.role === "active" ? Math.round(s.share * 100) : s.role]));
+
+describe("quota rule boosts", () => {
+  it("multiplies a share under spread evenly", () => {
+    const draft = { ...base(), strategy: "round-robin" as const };
+    expect(pct(draft, new Map([["b", { multiplier: 3, ignorePriority: false }]]))).toMatchObject({ a: 25, b: 75 });
+    expect(computeShares(draft, new Map([["b", { multiplier: 3, ignorePriority: false }]])).get("b")?.boosted).toBe(true);
+  });
+
+  it("multiplies the weight under custom split", () => {
+    // a weight 2, b weight 1 ×4 → 2 : 4
+    expect(pct(base(), new Map([["b", { multiplier: 4, ignorePriority: false }]]))).toMatchObject({ a: 33, b: 67 });
+  });
+
+  it("within its tier, a boosted backup stays a backup", () => {
+    expect(pct(base(), new Map([["d", { multiplier: 3, ignorePriority: false }]]))).toMatchObject({ c: 100, d: "fallback" });
+  });
+
+  it("ignoring priority, a backup joins the top tier", () => {
+    expect(pct({ ...base(), strategy: "round-robin" }, new Map([["d", { multiplier: 3, ignorePriority: true }]]))).toMatchObject({ c: 25, d: 75 });
+  });
+
+  it("primary + backup uses the boosted account first", () => {
+    const draft = applyPreset(base(), "primary-backup");
+    const shares = pct(draft, new Map([["d", { multiplier: 3, ignorePriority: true }]]));
+    expect(shares).toMatchObject({ c: "standby", d: 100 });
+    expect(describeRouting(draft, new Map([["d", { multiplier: 3, ignorePriority: true }]]))[1]).toBe(
+      "Codex requests use Team seat until it can't serve, then Main Codex. Team seat is used first right now because of a quota rule.",
+    );
+  });
+
+  it("ignores boosts for accounts that are switched off", () => {
+    const draft = { ...base(), accounts: base().accounts.map((a) => (a.id === "b" ? { ...a, enabled: false } : a)) };
+    expect(pct(draft, new Map([["b", { multiplier: 3, ignorePriority: false }]]))).toMatchObject({ a: 100, b: "off" });
+  });
+
+  it("names the boosted account in the summary", () => {
+    const draft = { ...base(), strategy: "round-robin" as const };
+    expect(describeRouting(draft, new Map([["b", { multiplier: 3, ignorePriority: false }]]))[0]).toBe(
+      "Claude Code requests split 25 / 75 between Personal and Work. Work gets more right now because of a quota rule.",
+    );
+  });
+});
+
+describe("quota rules in the draft", () => {
+  it("loads rules and sends the whole list only when it changed", () => {
+    const original = draftFromServer({ strategy: "round-robin", session_affinity: true, quota_rules: [rule()] }, credentials);
+    expect(original.rules).toHaveLength(1);
+    expect(diffRouting(original, { ...original, rules: [rule()] })).toBeNull();
+    const edited = { ...original, rules: [rule({ multiplier: 5 })] };
+    expect(diffRouting(original, edited)).toEqual({ quota_rules: [rule({ multiplier: 5 })] });
+    expect(countChanges(original, edited)).toBe(1);
+  });
+
+  it("counts added and removed rules, and drops fields the target doesn't use", () => {
+    const original = draftFromServer({ strategy: "round-robin", session_affinity: true, quota_rules: [rule()] }, credentials);
+    const draft = { ...original, rules: [rule({ id: "r2", target: "any" })] };
+    expect(countChanges(original, draft)).toBe(2);
+    const sent = diffRouting(original, draft)?.quota_rules?.[0];
+    expect(sent).toMatchObject({ id: "r2", target: "any" });
+    expect(sent).not.toHaveProperty("provider");
+    expect(diffRouting(original, { ...original, rules: [] })).toEqual({ quota_rules: [] });
   });
 });

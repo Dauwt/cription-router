@@ -109,3 +109,20 @@ Later: phone layout, light theme, an **Advanced** tab for inherited features (up
   requires the current one. `MANAGEMENT_PASSWORD` forces remote management on and can't be changed
   from the UI; the page explains both. With no client keys the router accepts unauthenticated
   requests, so the page warns until a key exists. Switches save instantly; fields show Save when changed.
+- **Step 8.** Quota rules live in `routing.quota-rules` and travel with the routing draft
+  (`PUT /v8/management/routing` replaces the list, validated with everything else).
+  `GET /v8/management/routing/explain` evaluates the saved rules and `POST` evaluates a draft,
+  per account, with a reason (`active`, `resets_later`, `not_enough_left`, `stale`,
+  `reset_passed`, `no_data`, `account_unavailable`) and the resulting boosts. The scheduler
+  (`sdk/cliproxy/auth/quota_rules.go`) only reshapes traffic between accounts that already
+  passed availability checks: round-robin counts each account as 1 and weighted uses its
+  weight, either multiplied by the rule; fill-first uses the boosted account first; "even
+  above its priority" lets it serve alongside the top ready tier. The strongest active rule
+  counts. With no rule targeting a provider, selection keeps the scheduler fast path; with
+  session stickiness, bound conversations stay put and rules decide new bindings. Quota comes
+  from response headers (Claude, Codex) and the step 4 quota cache, newest per window kind;
+  data older than 15 minutes counts as unknown. While rules exist the router reads quota
+  every 5 minutes for targeted accounts whose headers are stale. Session stickiness now
+  defaults to on (an explicit `false` is written to the config). The Routing page shows
+  rules as sentences with inline pickers, a status line per rule, boosted shares (↑) in the
+  table and "In practice", and a Right now / Without rules toggle.

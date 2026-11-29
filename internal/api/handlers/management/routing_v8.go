@@ -15,9 +15,10 @@ import (
 
 // Routing settings for the Cription Router UI.
 //
-// GET  /v8/management/routing  → {"strategy": "...", "session_affinity": bool}
+// GET  /v8/management/routing  → {"strategy": "...", "session_affinity": bool, "quota_rules": [...]}
 // PUT  /v8/management/routing  ← {"strategy"?: "...", "session_affinity"?: bool,
-//                                 "accounts"?: [{"name": "...", "priority"?: int, "weight"?: int}]}
+//                                 "accounts"?: [{"name": "...", "priority"?: int, "weight"?: int}],
+//                                 "quota_rules"?: [...] (replaces the whole list; see quota_rules_v8.go)}
 //
 // The PUT applies a whole draft from the Routing page. Everything is validated before
 // anything is written, so a bad value or an unknown account never leaves routing half-changed.
@@ -35,6 +36,7 @@ type routingUpdate struct {
 	Strategy        *string                `json:"strategy"`
 	SessionAffinity *bool                  `json:"session_affinity"`
 	Accounts        []routingAccountChange `json:"accounts"`
+	QuotaRules      *[]routingQuotaRule    `json:"quota_rules"`
 }
 
 // GetRoutingV8 returns the global routing settings. Per-account priority and weight are in the credential list.
@@ -46,11 +48,12 @@ func (h *Handler) GetRoutingV8(c *gin.Context) {
 	h.mu.Lock()
 	strategy := strings.TrimSpace(h.cfg.Routing.Strategy)
 	affinity := h.cfg.Routing.SessionAffinity
+	rules := quotaRulesToAPI(h.cfg.Routing.QuotaRules)
 	h.mu.Unlock()
 	if normalized, ok := normalizeRoutingStrategy(strategy); ok {
 		strategy = normalized
 	}
-	c.JSON(http.StatusOK, gin.H{"strategy": strategy, "session_affinity": affinity})
+	c.JSON(http.StatusOK, gin.H{"strategy": strategy, "session_affinity": affinity, "quota_rules": rules})
 }
 
 type plannedAccountChange struct {
@@ -79,6 +82,19 @@ func (h *Handler) PutRoutingV8(c *gin.Context) {
 			return
 		}
 		strategy = normalized
+	}
+	var quotaRules []config.QuotaRule
+	if body.QuotaRules != nil {
+		if h.authManager == nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "core auth manager unavailable"})
+			return
+		}
+		validated, err := h.validateQuotaRules(*body.QuotaRules)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		quotaRules = validated
 	}
 	if len(body.Accounts) > 0 && h.authManager == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "core auth manager unavailable"})
@@ -132,8 +148,8 @@ func (h *Handler) PutRoutingV8(c *gin.Context) {
 	}
 
 	// ---- Apply: config first, then accounts.
-	if body.Strategy != nil || body.SessionAffinity != nil {
-		if err := h.saveRoutingConfig(c, body.Strategy != nil, strategy, body.SessionAffinity); err != nil {
+	if body.Strategy != nil || body.SessionAffinity != nil || body.QuotaRules != nil {
+		if err := h.saveRoutingConfig(c, body.Strategy != nil, strategy, body.SessionAffinity, body.QuotaRules != nil, quotaRules); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to save config: %v", err)})
 			return
 		}
@@ -200,15 +216,19 @@ func (h *Handler) findRoutableAuth(name string) *coreauth.Auth {
 }
 
 // saveRoutingConfig mirrors persistLocked without writing the HTTP response.
-func (h *Handler) saveRoutingConfig(c *gin.Context, setStrategy bool, strategy string, affinity *bool) error {
+func (h *Handler) saveRoutingConfig(c *gin.Context, setStrategy bool, strategy string, affinity *bool, setRules bool, rules []config.QuotaRule) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	previous := h.cfg.Routing
+	previous.QuotaRules = append([]config.QuotaRule(nil), h.cfg.Routing.QuotaRules...)
 	if setStrategy {
 		h.cfg.Routing.Strategy = strategy
 	}
 	if affinity != nil {
 		h.cfg.Routing.SessionAffinity = *affinity
+	}
+	if setRules {
+		h.cfg.Routing.QuotaRules = rules
 	}
 	if err := config.SaveConfigPreserveComments(h.configFilePath, h.cfg, c.GetBool(ConfigV8ContextKey)); err != nil {
 		h.cfg.Routing = previous

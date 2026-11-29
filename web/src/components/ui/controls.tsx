@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { cx } from "./core";
 
 export function Switch({
@@ -136,5 +136,134 @@ export function Slider({
       style={{ "--fill": `${fill}%` } as React.CSSProperties}
       onChange={(event) => onChange(Number(event.target.value))}
     />
+  );
+}
+
+export type PickerOption<T extends string | number> = { value: T; label: string; icon?: React.ReactNode; group?: string };
+
+/**
+ * An inline value inside a sentence that opens a short list of choices (quota rules).
+ * Keyboard: Enter/Space/↓ opens, ↑↓ move, Enter picks, Escape closes.
+ */
+export function Picker<T extends string | number>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T;
+  options: Array<PickerOption<T>>;
+  onChange: (value: T) => void;
+  label: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [focus, setFocus] = useState(0);
+  const root = useRef<HTMLSpanElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const selectedIndex = Math.max(0, options.findIndex((o) => o.value === value));
+  const current = options[selectedIndex];
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (root.current && !root.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+
+  useEffect(() => {
+    if (open) list.current?.querySelectorAll<HTMLElement>("[role=option]")[focus]?.focus();
+  }, [open, focus]);
+
+  const show = () => {
+    setFocus(selectedIndex);
+    setOpen(true);
+  };
+  const pick = (option: PickerOption<T>) => {
+    onChange(option.value);
+    setOpen(false);
+    button.current?.focus();
+  };
+  const onListKey = (event: React.KeyboardEvent) => {
+    if (event.key === "ArrowDown") setFocus((i) => Math.min(options.length - 1, i + 1));
+    else if (event.key === "ArrowUp") setFocus((i) => Math.max(0, i - 1));
+    else if (event.key === "Home") setFocus(0);
+    else if (event.key === "End") setFocus(options.length - 1);
+    else if (event.key === "Escape" || event.key === "Tab") {
+      setOpen(false);
+      if (event.key === "Escape") button.current?.focus();
+      return;
+    } else return;
+    event.preventDefault();
+  };
+
+  return (
+    <span ref={root} className="relative inline-block">
+      <button
+        ref={button}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-label={`${label}: ${current?.label ?? ""}`}
+        onClick={() => (open ? setOpen(false) : show())}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            show();
+          }
+        }}
+        className={cx(
+          "inline-flex items-baseline gap-1 rounded-md px-1.5 py-px font-medium text-ink transition-colors duration-150",
+          open ? "bg-accent/20" : "bg-surface-3 hover:bg-accent/15",
+        )}
+      >
+        {current?.label}
+        <span aria-hidden className="text-[9px] text-muted">
+          ▾
+        </span>
+      </button>
+      {open && (
+        <div
+          ref={list}
+          id={listId}
+          role="listbox"
+          aria-label={label}
+          onKeyDown={onListKey}
+          className="absolute top-full left-0 z-40 mt-1 max-h-72 min-w-full animate-fade-in overflow-y-auto rounded-lg bg-surface-3 p-1 font-sans text-[13px] leading-normal shadow-[0_12px_30px_rgba(0,0,0,0.45)]"
+        >
+          {options.map((option, index) => (
+            <div key={String(option.value)}>
+              {option.group && option.group !== options[index - 1]?.group && (
+                <div className={cx("px-2.5 pt-1.5 pb-1 text-[10px] font-medium tracking-[0.08em] text-dim uppercase", index > 0 && "mt-1")}>{option.group}</div>
+              )}
+              <div
+                role="option"
+                tabIndex={-1}
+                aria-selected={option.value === value}
+                onClick={() => pick(option)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    pick(option);
+                  }
+                }}
+                className={cx(
+                  "flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 whitespace-nowrap outline-none hover:bg-canvas/40 focus:bg-canvas/40",
+                  option.value === value ? "text-accent" : "text-ink",
+                )}
+              >
+                {option.icon}
+                <span className="flex-1">{option.label}</span>
+                {option.value === value && <span aria-hidden>✓</span>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </span>
   );
 }

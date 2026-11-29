@@ -591,7 +591,8 @@ type RoutingConfig struct {
 	// compaction replaces all earlier turns with a summary should send X-Session-ID (or
 	// another explicit session ID), or affinity starts a new binding at every compaction.
 	// Automatic failover is always enabled when bound auth becomes unavailable.
-	SessionAffinity bool `yaml:"session-affinity,omitempty" json:"session-affinity,omitempty"`
+	// Default: true when the key is absent (Cription Router), so false is always written out.
+	SessionAffinity bool `yaml:"session-affinity" json:"session-affinity"`
 
 	// SessionAffinityTTL specifies how long session-to-auth bindings are retained.
 	// Default: 1h. Accepts duration strings like "30m", "1h", "2h30m".
@@ -615,6 +616,79 @@ type RoutingConfig struct {
 	//     keep the binding and return the error (or retry the same credential) instead.
 	// Ignored when SessionAffinity is false.
 	SessionAffinityRebindOn string `yaml:"session-affinity-rebind-on,omitempty" json:"session-affinity-rebind-on,omitempty"`
+
+	// QuotaRules shift traffic toward accounts whose quota is about to reset with quota left.
+	// See QuotaRule. Rules never route to an account that can't serve the request.
+	QuotaRules []QuotaRule `yaml:"quota-rules,omitempty" json:"quota-rules,omitempty"`
+}
+
+// Quota rule targets and windows.
+const (
+	QuotaRuleTargetAny      = "any"
+	QuotaRuleTargetProvider = "provider"
+	QuotaRuleTargetAccount  = "account"
+
+	QuotaRuleWindowFiveHour = "5h"
+	QuotaRuleWindowWeekly   = "weekly"
+	QuotaRuleWindowAny      = "any"
+
+	QuotaRuleMaxRules           = 50
+	QuotaRuleMinMultiplier      = 2
+	QuotaRuleMaxMultiplier      = 10
+	QuotaRuleMaxResetsWithinMin = 7 * 24 * 60
+)
+
+// QuotaRule reads: "When <target> has at least MinLeftPercent of its <window> quota left and
+// it resets within ResetsWithinMinutes, give it Multiplier times its share", either only within
+// its priority tier or ignoring priority (it then also serves alongside the top tier).
+// With fill-first the multiplier is unused: the account is used first.
+type QuotaRule struct {
+	ID string `yaml:"id" json:"id"`
+	// Target is "any", "provider" (Provider set) or "account" (Account = auth ID).
+	Target   string `yaml:"target" json:"target"`
+	Provider string `yaml:"provider,omitempty" json:"provider,omitempty"`
+	Account  string `yaml:"account,omitempty" json:"account,omitempty"`
+	// Window is "5h", "weekly" or "any".
+	Window              string `yaml:"window" json:"window"`
+	MinLeftPercent      int    `yaml:"min-left-percent" json:"min-left-percent"`
+	ResetsWithinMinutes int    `yaml:"resets-within-minutes" json:"resets-within-minutes"`
+	Multiplier          int    `yaml:"multiplier" json:"multiplier"`
+	IgnorePriority      bool   `yaml:"ignore-priority" json:"ignore-priority"`
+}
+
+// Validate reports the first problem with a rule, in words fit for the UI.
+func (r QuotaRule) Validate() error {
+	if strings.TrimSpace(r.ID) == "" {
+		return fmt.Errorf("rule id is required")
+	}
+	switch r.Target {
+	case QuotaRuleTargetAny:
+	case QuotaRuleTargetProvider:
+		if strings.TrimSpace(r.Provider) == "" {
+			return fmt.Errorf("choose a provider for the rule")
+		}
+	case QuotaRuleTargetAccount:
+		if strings.TrimSpace(r.Account) == "" {
+			return fmt.Errorf("choose an account for the rule")
+		}
+	default:
+		return fmt.Errorf("unknown rule target %q", r.Target)
+	}
+	switch r.Window {
+	case QuotaRuleWindowFiveHour, QuotaRuleWindowWeekly, QuotaRuleWindowAny:
+	default:
+		return fmt.Errorf("unknown quota window %q", r.Window)
+	}
+	if r.MinLeftPercent < 0 || r.MinLeftPercent > 100 {
+		return fmt.Errorf("quota left must be between 0 and 100%%")
+	}
+	if r.ResetsWithinMinutes < 1 || r.ResetsWithinMinutes > QuotaRuleMaxResetsWithinMin {
+		return fmt.Errorf("reset window must be between 1 minute and 7 days")
+	}
+	if r.Multiplier < QuotaRuleMinMultiplier || r.Multiplier > QuotaRuleMaxMultiplier {
+		return fmt.Errorf("multiplier must be between %d and %d", QuotaRuleMinMultiplier, QuotaRuleMaxMultiplier)
+	}
+	return nil
 }
 
 // OAuthModelAlias defines a model ID alias for a specific channel.

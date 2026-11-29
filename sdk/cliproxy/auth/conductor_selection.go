@@ -2519,8 +2519,13 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
 		selectorAuths []*Auth
 		errAvailable  error
 	)
+	// Quota rules may lift lower-tier accounts, so they see ready accounts across every tier.
+	var rulePicker *quotaRulePicker
+	if pluginScheduler == nil && pinnedAuthID == "" {
+		rulePicker = m.newQuotaRulePicker(selector, provider+":"+canonicalModelLookupKey(model))
+	}
 	if len(candidates) > 0 {
-		available, selectorAuths, errAvailable = m.availableAuthsForSelector(ctx, selector, candidates, provider, model, now, schedulerAcross, opts.Headers)
+		available, selectorAuths, errAvailable = m.availableAuthsForSelector(ctx, selector, candidates, provider, model, now, schedulerAcross || (rulePicker != nil && !hasAffinity), opts.Headers)
 		if errAvailable != nil && !canInspectUnavailableAffinity {
 			m.mu.RUnlock()
 			m.warnLogAuthUnavailable(ctx, []string{provider}, model, opts, tried, errAvailable)
@@ -2580,7 +2585,14 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
 		if accountingAuths != nil {
 			selectorCtx = context.WithValue(selectorCtx, weightedAccountingPoolKey{}, accountingAuths)
 		}
-		selected, errPick = selector.Pick(selectorCtx, provider, selectionArgForSelector(selector, model), opts, selectorAuths)
+		selectorCtx = withQuotaRulePicker(selectorCtx, rulePicker)
+		if rulePicker != nil && !hasAffinity && errAvailable == nil {
+			// An active quota rule decides; otherwise the configured strategy picks as usual.
+			selected = rulePicker.pick(available)
+		}
+		if selected == nil {
+			selected, errPick = selector.Pick(selectorCtx, provider, selectionArgForSelector(selector, model), opts, selectorAuths)
+		}
 		if errPick != nil {
 			if isAuthNotFoundError(errPick) {
 				if errAvailable != nil {
@@ -2800,7 +2812,7 @@ func (m *Manager) pickNext(ctx context.Context, provider, model string, opts cli
 	opts.Metadata[cliproxyexecutor.SessionAffinityProviderMetadataKey] = provider
 	opts.Metadata[cliproxyexecutor.SessionAffinityModelMetadataKey] = model
 
-	if m.hasPluginScheduler() || !m.useSchedulerFastPath() {
+	if m.hasPluginScheduler() || !m.useSchedulerFastPath() || m.quotaRulesTargetProviders([]string{provider}) {
 		return m.pickNextLegacy(ctx, provider, model, opts, tried)
 	}
 	eligibility := authSelectionEligibilityForRequest(ctx, opts)
@@ -3018,8 +3030,13 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
 		selectorAuths []*Auth
 		errAvailable  error
 	)
+	// Quota rules may lift lower-tier accounts, so they see ready accounts across every tier.
+	var rulePicker *quotaRulePicker
+	if pluginScheduler == nil && pinnedAuthID == "" {
+		rulePicker = m.newQuotaRulePicker(selector, "mixed"+":"+canonicalModelLookupKey(model))
+	}
 	if len(candidates) > 0 {
-		available, selectorAuths, errAvailable = m.availableAuthsForSelector(ctx, selector, candidates, "mixed", model, now, schedulerAcross, opts.Headers)
+		available, selectorAuths, errAvailable = m.availableAuthsForSelector(ctx, selector, candidates, "mixed", model, now, schedulerAcross || (rulePicker != nil && !hasAffinity), opts.Headers)
 		if errAvailable != nil && !canInspectUnavailableAffinity {
 			m.mu.RUnlock()
 			m.warnLogAuthUnavailable(ctx, providers, model, opts, tried, errAvailable)
@@ -3097,7 +3114,14 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
 				selectorCtx = context.WithValue(selectorCtx, weightedTransportProviderKey{}, singleProvider)
 			}
 		}
-		selected, errPick = selector.Pick(selectorCtx, "mixed", selectionArgForSelector(selector, model), opts, selectorAuths)
+		selectorCtx = withQuotaRulePicker(selectorCtx, rulePicker)
+		if rulePicker != nil && !hasAffinity && errAvailable == nil {
+			// An active quota rule decides; otherwise the configured strategy picks as usual.
+			selected = rulePicker.pick(available)
+		}
+		if selected == nil {
+			selected, errPick = selector.Pick(selectorCtx, "mixed", selectionArgForSelector(selector, model), opts, selectorAuths)
+		}
 		if errPick != nil {
 			if isAuthNotFoundError(errPick) {
 				if errAvailable != nil {
@@ -3142,7 +3166,7 @@ func (m *Manager) pickNextMixed(ctx context.Context, providers []string, model s
 	opts.Metadata[cliproxyexecutor.SessionAffinityProviderMetadataKey] = "mixed"
 	opts.Metadata[cliproxyexecutor.SessionAffinityModelMetadataKey] = model
 
-	if m.hasPluginScheduler() || !m.useSchedulerFastPath() {
+	if m.hasPluginScheduler() || !m.useSchedulerFastPath() || m.quotaRulesTargetProviders(providers) {
 		return m.pickNextMixedLegacy(ctx, providers, model, opts, tried)
 	}
 

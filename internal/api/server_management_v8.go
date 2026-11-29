@@ -39,6 +39,8 @@ func (s *Server) registerManagementV8Routes() {
 	v8.POST("/settings/password", s.mgmt.PostPasswordV8)
 	v8.POST("/quota/refresh", s.mgmt.RefreshQuotaV8)
 	v8.PUT("/routing", s.mgmt.PutRoutingV8)
+	v8.GET("/routing/explain", s.mgmt.GetRoutingExplainV8)
+	v8.POST("/routing/explain", s.mgmt.PostRoutingExplainV8)
 	v8.POST("/routing/cooldown/reset", s.mgmt.ResetQuota)
 	v8.GET("/routing/model-definitions/:channel", s.mgmt.GetStaticModelDefinitions)
 	v8.POST("/routing/model-definitions/refresh", s.mgmt.RefreshModelDefinitions)

@@ -132,6 +132,7 @@ export const endpoints = {
   oauthCallback: "/v8/management/oauth/callback",
   oauthSession: "/v8/management/oauth/session",
   routing: "/v8/management/routing",
+  routingExplain: "/v8/management/routing/explain",
   quota: "/v8/management/quota",
   quotaRefresh: "/v8/management/quota/refresh",
   usageHistory: "/v8/management/usage/history",

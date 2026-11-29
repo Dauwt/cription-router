@@ -99,6 +99,10 @@ func renderConfigSave(data []byte, persistCfg *Config, migrating bool) ([]byte, 
 	if persistCfg != nil && persistCfg.Claude.OAuthIncludeCreateAPIKey == nil {
 		deleteYAMLPath(original.Content[0], "claude.oauth-include-create-api-key")
 	}
+	if persistCfg != nil && len(persistCfg.Routing.QuotaRules) == 0 {
+		// The rule list is replaced as a whole; an empty list removes it.
+		deleteYAMLPath(original.Content[0], "routing.quota-rules")
+	}
 
 	// Merge generated into original in-place, preserving comments/order of existing nodes.
 	mergeMappingPreserve(original.Content[0], generated.Content[0])
@@ -486,6 +490,11 @@ func isKnownDefaultValue(path []string, node *yaml.Node) bool {
 				return false
 			}
 		}
+	}
+
+	// Session affinity defaults to on: true is the default, an explicit false must be written out.
+	if len(path) == 2 && path[0] == "routing" && path[1] == "session-affinity" && node != nil && node.Kind == yaml.ScalarNode {
+		return node.Value == "true"
 	}
 
 	// Credential weights and retry overrides are pointer-backed: zero is explicit.

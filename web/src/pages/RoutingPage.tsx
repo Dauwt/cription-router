@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
 import { useBlocker } from "react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, endpoints } from "../lib/api";
 import { readiness } from "../lib/accounts";
-import { queryKeys, useCredentials } from "../lib/queries";
+import { queryKeys, useCredentials, useNow } from "../lib/queries";
+import { boostsFrom, type RulesExplanation } from "../lib/rules";
+import { QuotaRules } from "./RoutingRules";
 import {
   applyPreset,
   computeShares,
@@ -12,6 +14,7 @@ import {
   diffRouting,
   draftFromServer,
   moveInOrder,
+  normalizeRule,
   ordered,
   presetFor,
   setRank,
@@ -23,7 +26,7 @@ import {
   type Share,
 } from "../lib/routing";
 import { ProviderIcon } from "../components/ProviderIcon";
-import { Button, cx, ErrorText, Modal, PageHeader, SectionLabel, Skeleton, Slider, StatusDot, Stepper, Surface, Switch, useToast } from "../components/ui";
+import { Button, cx, ErrorText, Modal, PageHeader, SectionLabel, Segmented, Skeleton, Slider, StatusDot, Stepper, Surface, Switch, useToast } from "../components/ui";
 
 const presets: Array<{ id: Preset; title: string; hint: string }> = [
   { id: "primary-backup", title: "Primary + backup", hint: "Use one account until it can't serve, then the next" },
@@ -43,6 +46,18 @@ export function RoutingPage() {
   );
   const [draft, setDraft] = useState<RoutingDraft | null>(null);
   const changes = original && draft ? countChanges(original, draft) : 0;
+  const now = useNow();
+  const [view, setView] = useState<"now" | "without">("now");
+
+  // What the draft's rules do right now, checked by the router (it holds the quota data).
+  const draftRules = draft?.rules.map(normalizeRule) ?? [];
+  const explain = useQuery({
+    queryKey: ["routing-explain", JSON.stringify(draftRules)],
+    queryFn: () => api<RulesExplanation>(endpoints.routingExplain, { method: "POST", body: { quota_rules: draftRules } }),
+    enabled: draftRules.length > 0,
+    refetchInterval: 60_000,
+    placeholderData: keepPreviousData,
+  });
 
   // Follow server updates (polling, other tabs) while there are no local edits.
   useEffect(() => {
@@ -59,6 +74,7 @@ export function RoutingPage() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["routing"] }),
         queryClient.invalidateQueries({ queryKey: queryKeys.credentials }),
+        queryClient.invalidateQueries({ queryKey: ["routing-explain"] }),
       ]);
       toast.show("Routing updated.");
     },
@@ -101,7 +117,9 @@ export function RoutingPage() {
   }
 
   const preset = presetFor(draft.strategy);
-  const shares = computeShares(draft);
+  const liveBoosts = draft.rules.length > 0 ? boostsFrom(explain.data) : new Map();
+  const boosts = view === "now" ? liveBoosts : new Map();
+  const shares = computeShares(draft, boosts);
   const statusById = new Map(credentials.data!.files.map((c) => [c.id, readiness(c)]));
 
   return (
@@ -135,8 +153,22 @@ export function RoutingPage() {
 
       {draft.accounts.length > 0 && (
         <Surface className="mt-4 space-y-1 p-5">
-          <SectionLabel>In practice</SectionLabel>
-          {describeRouting(draft).map((line) => (
+          <div className="flex items-start justify-between gap-4">
+            <SectionLabel>In practice</SectionLabel>
+            {liveBoosts.size > 0 && (
+              <Segmented
+                label="Show shares"
+                size="xs"
+                value={view}
+                onChange={setView}
+                options={[
+                  { value: "now", label: "Right now" },
+                  { value: "without", label: "Without rules" },
+                ]}
+              />
+            )}
+          </div>
+          {describeRouting(draft, boosts).map((line) => (
             <p key={line} className="font-serif text-[16px] leading-relaxed">
               {line}
             </p>
@@ -159,12 +191,7 @@ export function RoutingPage() {
         />
       </Surface>
 
-      <div className="mt-8">
-        <SectionLabel>Quota rules</SectionLabel>
-        <p className="text-sm text-dim">
-          Rules like "give an account more traffic when its quota resets soon" arrive in a later step.
-        </p>
-      </div>
+      <QuotaRules draft={draft} onChange={setDraft} explanation={explain.data} explainError={explain.isError ? explain.error.message : undefined} now={now} />
 
       {changes > 0 && (
         <DraftBar
@@ -387,6 +414,9 @@ function Row({
             {status.label}
           </span>
         )}
+        {share?.boosted && share.role === "active" && (
+          <span className="block text-[11px] text-accent/90">{share.share < 1 ? "Quota rule: more traffic right now" : "Quota rule: used first right now"}</span>
+        )}
       </span>
       <Stepper value={account.rank} min={1} max={maxRank + 1} onChange={onRank} label={`priority of ${account.label}`} />
       {custom && (
@@ -402,7 +432,14 @@ function Row({
 
 function ShareCell({ share }: { share?: Share }) {
   let content: ReactNode = "—";
-  if (share?.role === "active") content = `${Math.round(share.share * 100)}%`;
+  if (share?.role === "active" && share.boosted) {
+    content = (
+      <span className="text-accent" title="A quota rule is giving this account more traffic right now">
+        <span aria-hidden>↑ </span>
+        {Math.round(share.share * 100)}%<span className="sr-only"> (boosted by a quota rule)</span>
+      </span>
+    );
+  } else if (share?.role === "active") content = `${Math.round(share.share * 100)}%`;
   else if (share?.role === "standby") content = <span className="text-dim">next</span>;
   else if (share?.role === "fallback") content = <span className="text-dim">backup</span>;
   else if (share?.role === "off") content = <span className="text-dim">off</span>;

@@ -87,6 +87,10 @@ func NewHandler(cfg *config.Config, configFilePath string, manager *coreauth.Man
 		envSecret:           envSecret,
 	}
 	h.startAttemptCleanup()
+	if manager != nil {
+		manager.SetQuotaWindowSource(quotaCacheSource{})
+	}
+	h.startQuotaRulePoller()
 	return h
 }
 
@@ -220,6 +224,9 @@ func (h *Handler) SetAuthManager(manager *coreauth.Manager) {
 	h.mu.Lock()
 	if h.authManager != manager {
 		h.authManager = manager
+		if manager != nil {
+			manager.SetQuotaWindowSource(quotaCacheSource{})
+		}
 	}
 	h.mu.Unlock()
 }
