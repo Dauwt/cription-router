@@ -135,3 +135,15 @@ Later: phone layout, light theme, an **Advanced** tab for inherited features (up
   in `build-ui` and every platform job downloads the artifact and checks for `index.html` before
   `go build`, so a release can't silently ship the placeholder. `pr-test-build.yml` gains a `web`
   job (install, test, build). pnpm is pinned through `packageManager` in `web/package.json`.
+- **Distribution (after step 9).** The product name is `cription-router` everywhere users see it;
+  the Go module path stays upstream's. Without `-config`, the router uses a per-user data folder
+  (`internal/appdata`) and writes a first-run config there: localhost only, one client key, file
+  logging, first free port from 8317. `cription-router service ...` (`internal/service`) installs
+  a per-user systemd unit, launchd agent, or Windows log-on entry that runs the windowless
+  `cription-routerw.exe` under a small restart supervisor. `install.sh` / `install.ps1`
+  download `releases/latest/download/cription-router-<os>-<arch>`, check `checksums.txt`, and
+  run `service install`; re-running updates. Settings opens with "Use with your tools"
+  (snippets checked against Claude Code 2.1 and Codex CLI 0.172 talking to a router), the
+  Overview suggests it until the first request, and the sidebar shows when a newer release
+  exists. Docker keeps everything in `/data` and needs `MANAGEMENT_PASSWORD`, because
+  first-run setup only accepts localhost.

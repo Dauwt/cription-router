@@ -20,7 +20,7 @@ The visual design and the build plan are in [DESIGN.md](DESIGN.md).
 
 ## Develop
 
-Run the router (default port 8317), then start the dev server:
+Run the router (see [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md); default port 8317), then start the dev server:
 
 ```sh
 pnpm install
