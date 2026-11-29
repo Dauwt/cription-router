@@ -81,8 +81,8 @@ describe("topAccounts / trafficShares", () => {
       buckets: [],
       persisted: true,
       accounts: [
-        { auth_id: "a", buckets: [], total: { r: 1, f: 0, i: 0, o: 0, c: 0 } },
-        { auth_id: "b", buckets: [], total: { r: 3, f: 0, i: 0, o: 0, c: 0 } },
+        { auth_id: "a", buckets: [], total: { r: 1, f: 0, i: 0, o: 0, c: 0, w: 0, t: 0, u: 0, p: 0 } },
+        { auth_id: "b", buckets: [], total: { r: 3, f: 0, i: 0, o: 0, c: 0, w: 0, t: 0, u: 0, p: 0 } },
       ],
     });
     expect(shares.get("b")).toBeCloseTo(0.75);

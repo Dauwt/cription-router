@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Credential, UsageCounts, UsageHistory } from "./api";
 import { resolveAppearance } from "./appearance";
-import { assignSeries, chartValues, niceTicks, OTHER_ID, summaryRows } from "./activity";
+import { assignSeries, chartValues, niceTicks, OTHER_ID, summaryRows, historyTotals, metricValue, normalizeUsageCounts } from "./activity";
 
-const c = (r: number, f = 0, i = 0, o = 0): UsageCounts => ({ r, f, i, o, c: 0 });
+const c = (r: number, f = 0, i = 0, o = 0): UsageCounts => ({ r, f, i, o, c: 0, w: 0, t: i + o, u: 0, p: 0 });
 const cred = (id: string, created: string, nickname?: string): Credential => ({
   id,
   name: id,
@@ -87,5 +87,31 @@ describe("empty history from a fresh install", () => {
     const h = normalizeUsageHistory({ range: "24h", start: 0, bucket_seconds: 3600, buckets: [1, 2], accounts: null, persisted: true } as never);
     expect(h.accounts).toEqual([]);
     expect(chartValues(h, [], new Map(), "requests")).toEqual([[], []]);
+  });
+});
+
+describe("canonical token totals", () => {
+  it("uses the same total for the headline, chart, ranking and shares", () => {
+    const h = history(["a", "b"]);
+    const claude: UsageCounts = { r: 1, f: 0, i: 101003, o: 100, c: 100000, w: 1000, t: 101103, u: 0, p: 0 };
+    const codex: UsageCounts = { r: 1, f: 0, i: 1000, o: 100, c: 900, w: 0, t: 1100, u: 0, p: 0 };
+    h.accounts[0] = { auth_id: "a", buckets: [claude, c(0)], total: claude };
+    h.accounts[1] = { auth_id: "b", buckets: [codex, c(0)], total: codex };
+    const { series, seriesOf } = assignSeries(h, [cred("a", "2026-01-01"), cred("b", "2026-02-01")]);
+    expect(metricValue(historyTotals(h), "tokens")).toBe(102203);
+    expect(chartValues(h, series, seriesOf, "tokens")[0]).toEqual([101103, 1100]);
+    const rows = summaryRows(h, series, seriesOf, "tokens");
+    expect(rows[0]!.id).toBe("a");
+    expect(rows[0]!.share).toBeCloseTo(101103 / 102203);
+    expect(rows[1]!.totals.t).toBe(1100); // Cached Codex input is not added again.
+  });
+  it("retains authoritative totals when token categories are unknown", () => {
+    const unknown = { ...c(1), t: 91, u: 91, p: 1 };
+    expect(metricValue(unknown, "tokens")).toBe(91);
+  });
+  it("recovers safe lower bounds from older API responses and marks them partial", () => {
+    const old = (i: number, cached: number) => ({ r: 2, f: 1, i, o: 20, c: cached }) as UsageCounts;
+    expect(normalizeUsageCounts(old(10, 1000))).toEqual({ r: 2, f: 1, i: 1000, o: 20, c: 1000, w: 0, t: 1020, u: 0, p: 2 });
+    expect(normalizeUsageCounts(old(1000, 900)).t).toBe(1020);
   });
 });
