@@ -1,7 +1,14 @@
+# Cription Router with Docker Compose.
+#
+#   1. Put a password in a file named .env next to this one:
+#        CRIPTION_ROUTER_PASSWORD=choose-a-long-password
+#   2. docker compose up -d
+#   3. Open http://localhost:8317/ui/ and sign in with that password.
+#
+# Everything the router keeps (config, accounts, usage history, logs) is in ./data.
 services:
-  cli-proxy-api:
-    image: ${CLI_PROXY_IMAGE:-eceasy/cli-proxy-api:latest}
-    pull_policy: always
+  cription-router:
+    image: ${CRIPTION_ROUTER_IMAGE:-ghcr.io/dauwt/cription-router:latest}
     build:
       context: .
       dockerfile: Dockerfile
@@ -9,21 +16,18 @@ services:
         VERSION: ${VERSION:-dev}
         COMMIT: ${COMMIT:-none}
         BUILD_DATE: ${BUILD_DATE:-unknown}
-    container_name: cli-proxy-api
-    # env_file:
-    #   - .env
+    container_name: cription-router
     environment:
-      DEPLOY: ${DEPLOY:-}
+      MANAGEMENT_PASSWORD: ${CRIPTION_ROUTER_PASSWORD:?Set CRIPTION_ROUTER_PASSWORD in a .env file next to docker-compose.yml}
+      TZ: ${TZ:-UTC}
     ports:
       - "8317:8317"
-      - "8085:8085"
+      # Sign-in callbacks used when connecting accounts (Codex, Claude, Antigravity, ...).
       - "1455:1455"
       - "54545:54545"
       - "51121:51121"
+      - "8085:8085"
       - "11451:11451"
     volumes:
-      - ${CLI_PROXY_CONFIG_PATH:-./config.yaml}:/CLIProxyAPI/config.yaml
-      - ${CLI_PROXY_AUTH_PATH:-./auths}:/root/.cli-proxy-api
-      - ${CLI_PROXY_LOG_PATH:-./logs}:/CLIProxyAPI/logs
-      - ${CLI_PROXY_PLUGIN_PATH:-./plugins}:/CLIProxyAPI/plugins
+      - ./data:/data
     restart: unless-stopped
