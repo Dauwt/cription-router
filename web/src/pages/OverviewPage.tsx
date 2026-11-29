@@ -105,7 +105,7 @@ function AccountsPanel({ accounts, quotas, shares }: { accounts: Credential[]; q
       <PanelTitle aside="quota left · share of requests, 24 h">Accounts</PanelTitle>
       <ul>
         {top.map((account, index) => {
-          const state = readiness(account);
+          const state = readiness(account, quotas.get(account.id));
           const share = shares.get(account.id);
           return (
             <li key={account.id} className={cx(index > 0 && "shadow-[0_-1px_0_var(--color-surface-2)]")}>

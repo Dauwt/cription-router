@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, endpoints, type AccountQuota, type Credential, type ModelList } from "../lib/api";
-import { accountName, needsSignIn, planLabel, readiness, recentCounts } from "../lib/accounts";
+import { accountName, planLabel, readiness, recentCounts } from "../lib/accounts";
 import { useConnect } from "../lib/connect";
 import { formatCount, formatSince, parseDate } from "../lib/format";
 import { getProvider } from "../lib/providers";
@@ -56,13 +56,13 @@ function DrawerBody({ account, accounts, quota, onClose }: { account: Credential
     connect.reconnect(target);
     onClose();
   };
-  const state = readiness(account);
+  const state = readiness(account, quota);
   const plan = quota?.plan || planLabel(account);
   const day = useUsageHistory("24h");
   const last24 = accountTotals(day.data, account.id);
   const recent = last24 ? { ok: last24.r - last24.f, failed: last24.f } : recentCounts(account);
-  const signIn = needsSignIn(account) || account.status === "error";
-  const problem = account.refresh_error?.message || (state.tone !== "ok" ? state.detail : undefined);
+  const signIn = state.kind === "reconnect";
+  const problem = account.refresh_error?.message || (state.tone !== "ok" ? account.last_error?.message || account.status_message || state.detail : undefined);
   const refreshed = parseDate(account.last_refresh);
 
   return (
@@ -76,6 +76,13 @@ function DrawerBody({ account, accounts, quota, onClose }: { account: Credential
           <Button className="mt-3" size="sm" onClick={() => reconnect(account)}>
             Reconnect now
           </Button>
+        </div>
+      )}
+
+      {!signIn && state.kind && (
+        <div role="status" className="rounded-lg bg-warn/10 p-3.5 text-sm">
+          <p className="text-ink">{accountName(account, accounts)}: {state.label}</p>
+          {state.detail && <p className="mt-1 text-xs text-muted">{state.detail}</p>}
         </div>
       )}
 
@@ -109,7 +116,7 @@ function DrawerBody({ account, accounts, quota, onClose }: { account: Credential
       <ModelsList account={account} />
 
       <div className="flex flex-wrap gap-2">
-        {!signIn && (
+        {!signIn && !state.kind && (
           <Button variant="secondary" size="sm" onClick={() => reconnect(account)}>
             Reconnect
           </Button>

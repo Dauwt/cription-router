@@ -110,7 +110,7 @@ function AccountRow({
   onOpen: () => void;
   onToggle: (enabled: boolean) => void;
 }) {
-  const state = readiness(account);
+  const state = readiness(account, quota);
   const plan = quota?.plan || planLabel(account);
   return (
     <div

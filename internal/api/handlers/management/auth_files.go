@@ -691,6 +691,13 @@ func (h *Handler) buildAuthFileEntryLocked(auth *coreauth.Auth, quota authFileQu
 		"source":         "memory",
 		"size":           int64(0),
 	}
+	if auth.LastError != nil {
+		entry["last_error"] = gin.H{
+			"code":        auth.LastError.Code,
+			"message":     coreauth.SanitizeRenewalMessage(auth.LastError.Message),
+			"http_status": auth.LastError.HTTPStatus,
+		}
+	}
 	entry["success"] = auth.Success
 	entry["failed"] = auth.Failed
 	entry["recent_requests"] = auth.RecentRequestsSnapshot(time.Now())

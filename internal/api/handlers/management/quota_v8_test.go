@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
@@ -90,6 +91,25 @@ func TestQuotaV8FetchesNormalisesAndCaches(t *testing.T) {
 	if got := usageCalls.Load(); got != 1 {
 		t.Fatalf("usage endpoint called %d times, want 1 (cached)", got)
 	}
+
+	// An execution failure checks usage before the normal five-minute cache expires.
+	auth, _ := manager.GetByID("claude-a.json")
+	auth.Status = coreauth.StatusError
+	auth.Unavailable = true
+	if _, err := manager.Update(context.Background(), auth); err != nil {
+		t.Fatal(err)
+	}
+	cached, _ := accountQuotaCache.get(auth.ID)
+	checked := time.Now().Add(-time.Minute)
+	cached.ObservedAt = &checked
+	accountQuotaCache.mu.Lock()
+	accountQuotaCache.entries[auth.ID] = cached
+	accountQuotaCache.mu.Unlock()
+	call(http.MethodGet)
+	call(http.MethodGet) // still respects the minimum interval during failures
+	if got := usageCalls.Load(); got != 2 {
+		t.Fatalf("usage endpoint called %d times after failure, want 2", got)
+	}
 }
 
 func TestQuotaV8ReportsRejectedSignIn(t *testing.T) {
@@ -115,5 +135,21 @@ func TestQuotaV8ReportsRejectedSignIn(t *testing.T) {
 	h.GetQuotaV8(ctx)
 	if !strings.Contains(rec.Body.String(), `"kind":"reconnect"`) || strings.Contains(rec.Body.String(), `"t"`) {
 		t.Fatalf("expected a reconnect error without leaking the token: %s", rec.Body)
+	}
+}
+
+func TestQuotaHTTPFailuresOnlyRequestSignInForUnauthorized(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		kind   string
+	}{
+		{http.StatusUnauthorized, "reconnect"},
+		{http.StatusForbidden, "forbidden"},
+		{http.StatusTooManyRequests, "failed"},
+		{http.StatusServiceUnavailable, "failed"},
+	} {
+		if got := providerHTTPError("Codex", tc.status, nil); got.Kind != tc.kind {
+			t.Errorf("HTTP %d: got %s, want %s", tc.status, got.Kind, tc.kind)
+		}
 	}
 }

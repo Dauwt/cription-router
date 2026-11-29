@@ -1,12 +1,12 @@
 import type { AccountQuota, Credential, UsageHistory } from "./api";
-import { accountName, needsSignIn } from "./accounts";
+import { accountName, readiness } from "./accounts";
 import { parseDate } from "./format";
 import { mainWindows, remaining } from "./quota";
 import { LOW_QUOTA } from "../components/ui/meters";
 
 // What the Overview says. Pure functions over the data the other pages already load.
 
-export type AttentionKind = "reconnect" | "verify" | "cooling" | "low_quota";
+export type AttentionKind = "reconnect" | "verify" | "cooling" | "low_quota" | "provider";
 
 export type AttentionItem = {
   account: Credential;
@@ -24,7 +24,7 @@ export type AttentionItem = {
   blocking: boolean;
 };
 
-const severity: Record<AttentionKind, number> = { reconnect: 0, verify: 1, low_quota: 2, cooling: 3 };
+const severity: Record<AttentionKind, number> = { reconnect: 0, verify: 1, low_quota: 2, provider: 3, cooling: 4 };
 
 /**
  * Accounts that need the user, most urgent first. Switched-off accounts are left out:
@@ -39,7 +39,8 @@ export function attentionItems(accounts: Credential[], quotas: Map<string, Accou
     const add = (kind: AttentionKind, title: string, detail: string, extra: { url?: string; resetsAt?: Date; blocking?: boolean } = {}) =>
       items.push({ account, name, kind, title, detail, severity: severity[kind], blocking: kind !== "low_quota", ...extra });
 
-    if (account.status === "error" || needsSignIn(account) || quota?.error?.kind === "reconnect") {
+    const state = readiness(account, quota);
+    if (state.kind === "reconnect") {
       add("reconnect", "Needs to sign in again", "It won't receive traffic until it's reconnected.");
       continue;
     }
@@ -47,11 +48,15 @@ export function attentionItems(accounts: Credential[], quotas: Map<string, Accou
       add("verify", "Provider wants verification", quota.error.message, { url: quota.error.url });
       continue;
     }
+    if (state.kind && state.kind !== "cooling") {
+      add(state.kind === "quota" ? "low_quota" : "provider", state.label, state.detail ?? "", { blocking: true });
+      continue;
+    }
     const { fiveHour, weekly } = mainWindows(quota);
     const low = [fiveHour, weekly]
       .filter((w) => w !== undefined)
       .map((w) => ({ w, left: remaining(w) }))
-      .filter((x): x is { w: NonNullable<typeof x.w>; left: number } => x.left !== null && x.left < LOW_QUOTA)
+      .filter((x): x is { w: NonNullable<typeof x.w>; left: number } => x.left !== null && x.left > 0 && x.left < LOW_QUOTA)
       .sort((a, b) => a.left - b.left)[0];
     if (low) {
       const label = low.w.label.toLowerCase();

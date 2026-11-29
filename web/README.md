@@ -73,3 +73,16 @@ src/
 Design rules worth knowing before adding UI: no borders (surfaces are separated by background
 tint), serif for headings, account names and big numbers, and an account's email is never shown
 except blurred in its details drawer.
+
+## Account warnings
+
+Request errors do not automatically mean an account needs another sign-in. The UI
+uses explicit sign-in signals and the latest request's status and error code to
+distinguish quota exhaustion, request rate limits, access denial, and other provider
+failures. Confirmed quota warnings name the exhausted rolling 5-hour, weekly, or
+other reported window and show its reset time. Missing, failed, stale, or expired
+quota observations leave the window unconfirmed.
+
+While an account is in error or unavailable, the quota endpoint rechecks usage once
+its cached observation is over 30 seconds old, rather than waiting five minutes.
+This uses provider usage APIs and does not make inference requests.

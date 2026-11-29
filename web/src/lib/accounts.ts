@@ -1,4 +1,4 @@
-import type { Credential } from "./api";
+import type { AccountQuota, Credential } from "./api";
 import { getProvider } from "./providers";
 import type { Tone } from "../components/ui";
 
@@ -18,16 +18,48 @@ export function accountName(account: Credential, all: Credential[]): string {
   return `${getProvider(account.provider).name} ${index + 1}`;
 }
 
-export type Readiness = { label: string; tone: Tone; detail?: string };
+export type Readiness = {
+  label: string;
+  tone: Tone;
+  detail?: string;
+  kind?: "reconnect" | "quota" | "rate_limit" | "forbidden" | "provider" | "cooling";
+};
 
-export function readiness(account: Credential): Readiness {
+/** Classify provider failures separately from OAuth failures. status=error covers both. */
+export function readiness(account: Credential, quota?: AccountQuota, now = Date.now()): Readiness {
   if (account.disabled) return { label: "Off", tone: "idle" };
-  // Persistent auth failures are reported as unavailable *and* status=error: they need a reconnect, not a wait.
-  if (account.status === "error" || needsSignIn(account)) {
-    return { label: "Needs reconnecting", tone: "danger", detail: account.refresh_error?.message || account.status_message };
+  const activeError = account.status === "error" || account.unavailable;
+  const error = account.last_error ?? account.refresh_error;
+  const message = error?.message || account.status_message;
+  const signal = `${error?.code ?? ""} ${message ?? ""}`.toLowerCase();
+  if (needsSignIn(account) || quota?.error?.kind === "reconnect" ||
+      (activeError && (error?.http_status === 401 || /invalid_grant|refresh_token_(?:expired|revoked|reused)|token expired|invalid authentication/.test(signal)))) {
+    return { label: "Needs reconnecting", tone: "danger", kind: "reconnect", detail: account.refresh_error?.message || message || quota?.error?.message };
+  }
+  // Old snapshots and windows whose reset has passed cannot identify the current limit.
+  const observed = quota?.observed_at ? Date.parse(quota.observed_at) : NaN;
+  const fresh = Number.isFinite(observed) && now - observed < 5 * 60_000;
+  const exhausted = !quota?.error && fresh ? quota?.windows.filter((w) =>
+    w.used_percent !== null && w.used_percent >= 100 && (!w.resets_at || Date.parse(w.resets_at) > now)) ?? [] : [];
+  if (exhausted.length > 0) {
+    const windows = exhausted.map((w) => w.kind === "5h" ? "rolling 5-hour" : w.label.toLowerCase()).join(" and ");
+    const resets = exhausted.filter((w) => w.resets_at).map((w) => `${w.label}: ${new Date(w.resets_at!).toLocaleString()}`);
+    return { label: `Out of ${windows} quota`, tone: "warn", kind: "quota", detail: resets.length ? `Quota resets ${resets.join("; ")}.` : "Wait for the provider to reset this quota." };
+  }
+  if (activeError && (account.quota_blocked || /quota[_ ](?:exceeded|exhausted)|usage[_ ]limit|insufficient_quota|out of quota|credit balance/.test(signal))) {
+    return { label: "Out of quota", tone: "warn", kind: "quota", detail: quota?.error
+      ? `Couldn't check which quota window is exhausted: ${quota.error.message}`
+      : "The provider rejected this account's quota. No exhausted window has been confirmed by the quota check yet." };
+  }
+  if (activeError && (error?.http_status === 429 || /rate[_ ]limit|too many requests/.test(signal))) {
+    return { label: "Rate limited", tone: "warn", kind: "rate_limit", detail: "The provider is limiting requests. No exhausted quota window has been confirmed." };
+  }
+  if ((activeError && error?.http_status === 403) || quota?.error?.kind === "forbidden") {
+    return { label: "Access denied", tone: "danger", kind: "forbidden", detail: quota?.error?.message || message || "The provider denied this request. Check account permissions or provider restrictions." };
   }
   if (account.status === "pending" || account.status === "refreshing") return { label: "Refreshing", tone: "idle" };
-  if (account.unavailable) return { label: "Cooling down", tone: "warn", detail: account.status_message };
+  if (account.status === "error") return { label: "Provider request failed", tone: "warn", kind: "provider", detail: message || "The provider returned an error. A new sign-in has not been requested." };
+  if (account.unavailable) return { label: "Cooling down", tone: "warn", kind: "cooling", detail: message };
   return { label: "Ready", tone: "ok" };
 }
 

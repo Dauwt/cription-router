@@ -103,6 +103,8 @@ export type Credential = {
   id_token?: { plan_type?: string };
   /** 20 ten-minute buckets (oldest first), roughly the last 3 h 20 m. */
   recent_requests?: Array<{ time: string; success: number; failed: number }>;
+  quota_blocked?: boolean;
+  last_error?: { code?: string; message?: string; http_status?: number };
   requires_sign_in?: boolean;
   next_action?: string;
   refresh_error?: { code?: string; message?: string; http_status?: number };
@@ -178,7 +180,7 @@ export type AccountQuota = {
   plan?: string;
   windows: QuotaWindow[];
   observed_at: string | null;
-  error?: { kind: "reconnect" | "verify" | "unsupported" | "no_data" | "failed"; message: string; url?: string };
+  error?: { kind: "reconnect" | "verify" | "forbidden" | "unsupported" | "no_data" | "failed"; message: string; url?: string };
 };
 
 export type QuotaList = { accounts: AccountQuota[] };

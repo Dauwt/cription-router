@@ -3,7 +3,7 @@ import { useBlocker } from "react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, endpoints } from "../lib/api";
 import { readiness } from "../lib/accounts";
-import { queryKeys, useCredentials, useNow } from "../lib/queries";
+import { queryKeys, quotaByAccount, useCredentials, useQuota, useNow } from "../lib/queries";
 import { boostsFrom, type RulesExplanation } from "../lib/rules";
 import { QuotaRules } from "./RoutingRules";
 import {
@@ -38,6 +38,7 @@ export function RoutingPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const credentials = useCredentials();
+  const quota = useQuota();
   const settings = useQuery({ queryKey: ["routing"], queryFn: () => api<RoutingSettings>(endpoints.routing) });
 
   const original = useMemo(
@@ -120,7 +121,8 @@ export function RoutingPage() {
   const liveBoosts = draft.rules.length > 0 ? boostsFrom(explain.data) : new Map();
   const boosts = view === "now" ? liveBoosts : new Map();
   const shares = computeShares(draft, boosts);
-  const statusById = new Map(credentials.data!.files.map((c) => [c.id, readiness(c)]));
+  const quotas = quotaByAccount(quota.data);
+  const statusById = new Map(credentials.data!.files.map((c) => [c.id, readiness(c, quotas.get(c.id))]));
 
   return (
     <div className="pb-24">

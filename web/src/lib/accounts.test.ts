@@ -31,7 +31,7 @@ describe("accountName", () => {
 
 describe("readiness", () => {
   it("treats a persistent auth failure as needing a reconnect, not a cooldown", () => {
-    expect(readiness(base({ status: "error", unavailable: true })).label).toBe("Needs reconnecting");
+    expect(readiness(base({ status: "error", unavailable: true, requires_sign_in: true })).label).toBe("Needs reconnecting");
     expect(readiness(base({ next_action: "sign_in" })).label).toBe("Needs reconnecting");
   });
   it("covers off, cooling down and ready", () => {
@@ -89,5 +89,23 @@ describe("findConnectedAccount", () => {
     const b = base({ id: "b", created_at: "2026-11-29T11:00:00Z" });
     expect(findConnectedAccount(new Set(["old"]), [old, a, b])?.id).toBe("b");
     expect(findConnectedAccount(new Set(["old"]), [old])).toBeNull();
+  });
+});
+
+
+describe("provider failure classification", () => {
+  const failed = (http_status: number, message: string) => base({ status: "error", unavailable: true, last_error: { http_status, message } });
+  it("distinguishes generic errors, rate limits, permissions and invalid credentials", () => {
+    expect(readiness(failed(500, "Service unavailable")).kind).toBe("provider");
+    expect(readiness(failed(429, "Too many requests")).kind).toBe("rate_limit");
+    expect(readiness(failed(403, "Access denied")).kind).toBe("forbidden");
+    expect(readiness(failed(401, "Unauthorized")).kind).toBe("reconnect");
+  });
+  it("recognizes quota errors without guessing a window", () => {
+    expect(readiness(failed(429, '{"error":{"type":"usage_limit_reached"}}'))).toMatchObject({ kind: "quota", label: "Out of quota" });
+    expect(readiness(base({ status: "error", quota_blocked: true })).kind).toBe("quota");
+  });
+  it("ignores historical request failures after recovery", () => {
+    expect(readiness({ ...failed(401, "Unauthorized"), status: "active", unavailable: false }).label).toBe("Ready");
   });
 });

@@ -43,7 +43,7 @@ const (
 
 type QuotaError struct {
 	// Kind: "reconnect" (sign-in rejected), "verify" (provider wants the user to verify; see URL),
-	// "unsupported" (no quota reader for this provider yet), "no_data" or "failed".
+	// "forbidden" (access denied), "unsupported" (no quota reader for this provider yet), "no_data" or "failed".
 	Kind    string `json:"kind"`
 	Message string `json:"message"`
 	URL     string `json:"url,omitempty"`
@@ -120,7 +120,7 @@ func (h *Handler) respondQuota(c *gin.Context, names []string, force bool) {
 		if ok && cached.ObservedAt != nil {
 			age = now.Sub(*cached.ObservedAt)
 		}
-		needs := !ok || age > quotaStaleAfter || (force && selected && age > quotaMinRefresh)
+		needs := !ok || age > quotaStaleAfter || ((force && selected || auth.Status == coreauth.StatusError || auth.Unavailable) && age > quotaMinRefresh)
 		if !needs {
 			continue
 		}
@@ -246,8 +246,10 @@ func providerHTTPError(provider string, status int, err error) *QuotaError {
 	switch {
 	case err != nil:
 		return &QuotaError{Kind: "failed", Message: fmt.Sprintf("Couldn't reach %s: %v", provider, err)}
-	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+	case status == http.StatusUnauthorized:
 		return &QuotaError{Kind: "reconnect", Message: fmt.Sprintf("%s rejected this account's sign-in (HTTP %d). Reconnect it.", provider, status)}
+	case status == http.StatusForbidden:
+		return &QuotaError{Kind: "forbidden", Message: fmt.Sprintf("%s denied access to quota data (HTTP 403). Check account permissions or provider restrictions.", provider)}
 	case status == http.StatusTooManyRequests:
 		return &QuotaError{Kind: "failed", Message: fmt.Sprintf("%s is rate limiting quota checks. Try again in a minute.", provider)}
 	default:
