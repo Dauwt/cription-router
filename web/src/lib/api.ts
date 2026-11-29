@@ -123,6 +123,7 @@ export const endpoints = {
   setup: "/v8/management/setup",
   serverID: "/v8/management/server/server-id",
   serverInfo: "/v8/management/server/info",
+  latestVersion: "/v8/management/server/latest-version",
   credentials: "/v8/management/credentials",
   credentialStatus: "/v8/management/credentials/status",
   credentialFields: "/v8/management/credentials/fields",

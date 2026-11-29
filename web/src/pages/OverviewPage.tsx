@@ -69,6 +69,21 @@ export function OverviewPage() {
         </p>
       </header>
 
+      {requests24 === 0 && ready > 0 && (
+        <Surface className="mb-2 flex items-center justify-between gap-6 p-5">
+          <div>
+            <div className="font-serif text-[18px]">Next: use it from your tools</div>
+            <p className="mt-1 text-sm text-muted">No requests have come through yet. Copy the settings for Claude Code, Codex or another tool, then use them as usual.</p>
+          </div>
+          <Link
+            to="/settings#tools"
+            className="shrink-0 rounded-md bg-accent px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-on-accent transition-colors duration-150 hover:bg-accent-hover"
+          >
+            Set up your tools
+          </Link>
+        </Surface>
+      )}
+
       <div className="mb-2 grid grid-cols-1 gap-2 xl:grid-cols-[1.35fr_1fr]">
         <AccountsPanel accounts={accounts} quotas={quotas} shares={shares} />
         <AttentionPanel items={items} now={now} />

@@ -3,12 +3,19 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, endpoints, managementKey, type RouterSettings, type SettingsResponse, type SetupStatus } from "../lib/api";
 import { generateClientKey, maskKey } from "../lib/settings";
 import { Button, ErrorText, Input, Modal, PageHeader, Skeleton, Surface, Switch, useToast } from "../components/ui";
+import { ToolsSetup } from "../components/ToolsSetup";
 
 const settingsKey = ["settings"] as const;
 
 export function SettingsPage() {
   const settings = useQuery({ queryKey: settingsKey, queryFn: () => api<SettingsResponse>(endpoints.settings) });
   const save = useSaveSettings();
+
+  // /settings#tools (linked from the Overview) scrolls to the tools section once loaded.
+  const loaded = Boolean(settings.data);
+  useEffect(() => {
+    if (loaded && window.location.hash === "#tools") document.getElementById("tools")?.scrollIntoView({ block: "start" });
+  }, [loaded]);
 
   if (settings.isError) {
     return (
@@ -33,6 +40,14 @@ export function SettingsPage() {
     <>
       <PageHeader title="Settings" description="Running the router." />
       <div className="space-y-10">
+        <Section
+          id="tools"
+          title="Use with your tools"
+          description="Point Claude Code, Codex or another tool at Cription Router. Requests then go through the accounts and routing you set up here."
+        >
+          <ToolsSetup keys={s.api_keys} creating={save.isPending} onCreateKey={() => save.mutate({ api_keys: [...s.api_keys, generateClientKey()] })} />
+        </Section>
+
         <Section title="Router access" description="Keys your tools use to call Cription Router. These aren't provider keys; your subscriptions stay signed in through Accounts.">
           <ClientKeys keys={s.api_keys} onSave={(api_keys) => save.mutateAsync({ api_keys })} saving={save.isPending} />
         </Section>
@@ -123,9 +138,9 @@ function useSaveSettings() {
 
 // ---- Layout -----------------------------------------------------------------------
 
-function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+function Section({ id, title, description, children }: { id?: string; title: string; description?: string; children: ReactNode }) {
   return (
-    <section>
+    <section id={id} className="scroll-mt-6">
       <h2 className="font-serif text-[22px] font-normal">{title}</h2>
       {description && <p className="mt-1 max-w-2xl text-sm text-muted">{description}</p>}
       <div className="mt-4 space-y-1">{children}</div>
