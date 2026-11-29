@@ -1578,6 +1578,17 @@ type SessionAffinityConfig struct {
 	RebindOn         string
 }
 
+// pickFresh chooses an account for a request that isn't bound to one yet. An active quota rule
+// (see quota_rules.go) decides first; otherwise the fallback strategy picks from the top tier.
+func (s *SessionAffinitySelector) pickFresh(ctx context.Context, provider, model string, opts cliproxyexecutor.Options, available, fallbackAuths []*Auth, reservation **weightedReservation) (*Auth, error) {
+	if picker := quotaRulePickerFrom(ctx); picker != nil {
+		if picked := picker.pick(available); picked != nil {
+			return picked, nil
+		}
+	}
+	return s.pickWithAffinityReservation(ctx, provider, model, opts, fallbackAuths, nil, reservation)
+}
+
 // NewSessionAffinitySelector creates a new session-aware selector.
 func NewSessionAffinitySelector(fallback Selector) *SessionAffinitySelector {
 	return NewSessionAffinitySelectorWithConfig(SessionAffinityConfig{
@@ -1686,6 +1697,14 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 		availabilityCandidates = positiveWeightAuths(auths)
 	}
 	if primaryID == "" {
+		if quotaRulePickerFrom(ctx) != nil {
+			// Quota rules may lift a lower-tier account, so they see every ready tier.
+			allAuths, errAvailable := getSelectorAvailableAuthsAcrossPriorities(ctx, availabilityCandidates, provider, model, now)
+			if errAvailable != nil {
+				return nil, errAvailable
+			}
+			return s.pickFresh(ctx, provider, model, opts, allAuths, highestPriorityAuths(allAuths), &reservation)
+		}
 		fallbackAuths, errAvailable := getSelectorAvailableAuths(ctx, availabilityCandidates, provider, model, now)
 		if errAvailable != nil {
 			return nil, errAvailable
@@ -1754,7 +1773,7 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 			return nil, err
 		}
 		// Cached auth not available, reselect via fallback selector for even distribution
-		auth, err := s.pickWithAffinityReservation(ctx, provider, model, opts, fallbackAuths, nil, &reservation)
+		auth, err := s.pickFresh(ctx, provider, model, opts, available, fallbackAuths, &reservation)
 		if err != nil {
 			return nil, err
 		}
@@ -1816,7 +1835,7 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 				return nil, errBound
 			}
 			if !isSubagent && !isFork && s.shouldPreserveBindingWhenUnavailable(ctx, availabilityCandidates, model, opts, cachedAuthID, now) {
-				auth, err := s.pickWithAffinityReservation(ctx, provider, model, opts, fallbackAuths, nil, &reservation)
+				auth, err := s.pickFresh(ctx, provider, model, opts, available, fallbackAuths, &reservation)
 				if err != nil {
 					return nil, err
 				}
@@ -1833,7 +1852,7 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 	if err != nil {
 		return nil, err
 	}
-	auth, err := s.pickWithAffinityReservation(ctx, provider, model, opts, fallbackAuths, nil, &reservation)
+	auth, err := s.pickFresh(ctx, provider, model, opts, available, fallbackAuths, &reservation)
 	if err != nil {
 		return nil, err
 	}
@@ -1962,7 +1981,7 @@ func (s *SessionAffinitySelector) pickLCP(ctx context.Context, provider, model s
 		return nil, true, errAvailable
 	}
 	fallbackAuths := highestPriorityAuths(available)
-	auth, errPick := s.pickWithAffinityReservation(ctx, provider, model, opts, fallbackAuths, nil, reservation)
+	auth, errPick := s.pickFresh(ctx, provider, model, opts, available, fallbackAuths, reservation)
 	if errPick != nil {
 		return nil, true, errPick
 	}

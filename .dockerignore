@@ -39,3 +39,7 @@ bin
 .bmad
 _bmad
 _bmad-output
+
+# Web UI: dependencies and build output are produced inside the image
+web/node_modules
+internal/webui/assets/dist

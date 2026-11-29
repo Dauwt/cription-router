@@ -1,0 +1,163 @@
+@import "tailwindcss";
+/* Self-hosted fonts (bundled into the binary, so the UI works offline). */
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/source-serif-4/opsz.css";
+@import "@fontsource-variable/source-serif-4/opsz-italic.css";
+
+/*
+ * Design tokens. See web/DESIGN.md.
+ * Rule: no borders. Surfaces are separated by background tint only.
+ */
+@theme {
+  --color-canvas: #161814;
+  --color-surface-1: #1e211c;
+  --color-surface-2: #272b24;
+  --color-surface-3: #30352c;
+  --color-ink: #ecebe4;
+  --color-muted: #a3a69a;
+  --color-dim: #6f7368;
+
+  --color-accent: #dc6446;
+  --color-accent-hover: #e5765a;
+  --color-on-accent: #1b120e;
+
+  --color-ok: #a3b18a;
+  --color-warn: #d6a24a;
+  --color-danger: #dc6446;
+
+  /* Account series colours, in fixed order. Validated for the dark surface (dataviz validator:
+     lightness band, chroma floor, adjacent CVD and normal-vision separation, 3:1 contrast). */
+  --color-chart-1: #5b93dc;
+  --color-chart-2: #7fae5a;
+  --color-chart-3: #a58ae8;
+  --color-chart-4: #24a594;
+  --color-chart-5: #c58c3a;
+  --color-chart-6: #dd6f98;
+  --color-chart-other: #6f7368;
+
+  --font-serif: "Source Serif 4 Variable", "Iowan Old Style", Georgia, serif;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+
+  --ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --animate-fade-in: fade-in 160ms var(--ease-soft);
+  --animate-rise-in: rise-in 200ms var(--ease-soft);
+  --animate-drawer-in: drawer-in 180ms var(--ease-soft);
+  --animate-drawer-out: drawer-out 140ms ease-in;
+  --animate-modal-in: modal-in 180ms var(--ease-soft);
+  --animate-scrim-in: fade-in 180ms var(--ease-soft);
+  --animate-scrim-out: fade-out 140ms ease-in;
+  --animate-spin-slow: spin 900ms linear infinite;
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes fade-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+  @keyframes rise-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes drawer-in {
+    from { transform: translateX(24px); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+  }
+  @keyframes drawer-out {
+    from { transform: translateX(0); opacity: 1; }
+    to { transform: translateX(24px); opacity: 0; }
+  }
+  @keyframes modal-in {
+    from { opacity: 0; transform: translateY(6px) scale(0.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    background: var(--color-surface-2);
+    border-radius: 4px;
+    padding: 0.05em 0.3em;
+  }
+}
+
+/* Numbers in tables and meters line up. */
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/* Slider: terracotta fill up to the thumb, surface track after it. */
+.range {
+  appearance: none;
+  height: 16px;
+  background: transparent;
+  cursor: pointer;
+}
+.range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--color-accent) var(--fill, 0%), var(--color-surface-3) var(--fill, 0%));
+}
+.range::-moz-range-track {
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--color-accent) var(--fill, 0%), var(--color-surface-3) var(--fill, 0%));
+}
+.range::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-ink);
+  transition: transform 150ms var(--ease-soft);
+}
+.range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-ink);
+}
+.range:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+.range:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

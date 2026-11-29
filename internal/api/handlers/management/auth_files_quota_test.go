@@ -1,6 +1,8 @@
 package management
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -64,5 +66,17 @@ func TestQuotaObservationPayloadExcludesCooldownState(t *testing.T) {
 	}
 	if _, ok := payload["backoff_level"]; ok {
 		t.Fatalf("cooldown backoff leaked: %#v", payload)
+	}
+}
+
+func TestAuthFileEntryIncludesRequestFailureWithoutPrivateMetadata(t *testing.T) {
+	h := &Handler{}
+	entry := h.buildAuthFileEntry(&coreauth.Auth{
+		ID: "quota-account", Provider: "codex", Attributes: map[string]string{"runtime_only": "true"},
+		LastError: &coreauth.Error{Code: "usage_limit_reached", HTTPStatus: 429, Message: "Usage limit reached", Metadata: map[string]string{"private": "secret"}},
+	}, authFileQuotaContext{v8: true})
+	raw, err := json.Marshal(entry["last_error"])
+	if err != nil || !strings.Contains(string(raw), `"http_status":429`) || strings.Contains(string(raw), "secret") {
+		t.Fatalf("unexpected failure payload: %s (%v)", raw, err)
 	}
 }

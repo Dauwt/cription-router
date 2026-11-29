@@ -28,6 +28,7 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/managementasset"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/redisqueue"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/webui"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/wstunnel"
 	sdkaccess "github.com/router-for-me/CLIProxyAPI/v8/sdk/access"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
@@ -104,6 +105,12 @@ type Server struct {
 	managementRoutesRegistered atomic.Bool
 	// managementRoutesEnabled controls whether management endpoints serve real handlers.
 	managementRoutesEnabled atomic.Bool
+	// setupMu serialises first-run management password setup from the web UI.
+	setupMu sync.Mutex
+	// webUI serves the embedded Cription Router management UI under /ui/.
+	webUI *webui.Site
+	// startedAt records when the server was constructed, for the UI's uptime display.
+	startedAt time.Time
 
 	// envManagementSecret indicates whether MANAGEMENT_PASSWORD is configured.
 	envManagementSecret bool
@@ -174,6 +181,7 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 		cfg:                          cfg,
 		accessManager:                accessManager,
 		configFilePath:               configFilePath,
+		startedAt:                    time.Now(),
 		currentPath:                  wd,
 		envManagementSecret:          envManagementSecret,
 		wsRoutes:                     make(map[string]struct{}),

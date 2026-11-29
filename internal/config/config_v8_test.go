@@ -910,7 +910,8 @@ func TestV8LegacyNullRouting(t *testing.T) {
 			if err != nil {
 				t.Fatalf("parse legacy null routing: %v", err)
 			}
-			if cfg.Port != 8317 || !reflect.DeepEqual(cfg.Routing, RoutingConfig{}) {
+			// Null routing means the defaults (session affinity is on by default).
+			if cfg.Port != 8317 || !reflect.DeepEqual(cfg.Routing, RoutingConfig{SessionAffinity: true}) {
 				t.Fatal("null routing did not preserve default routing")
 			}
 			path := filepath.Join(t.TempDir(), "config.yaml")

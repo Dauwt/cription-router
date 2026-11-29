@@ -265,6 +265,9 @@ type Manager struct {
 	// It is initialized in NewManager; never Load() before first Store().
 	runtimeConfig atomic.Value
 
+	// quotaRules holds the quota data source and selection state for quota rules.
+	quotaRules quotaRuleRuntime
+
 	// Optional HTTP RoundTripper provider injected by host.
 	rtProvider RoundTripperProvider
 

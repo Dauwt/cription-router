@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cription Router</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 4rem auto; padding: 0 1rem; color: #18181b; }
+  code { background: #f4f4f5; padding: .1rem .3rem; border-radius: .25rem; }
+  pre { background: #f4f4f5; padding: 1rem; border-radius: .5rem; overflow-x: auto; }
+</style>
+</head>
+<body>
+<h1>Cription Router UI is not built</h1>
+<p>This binary was compiled without the management UI. Build the frontend, then rebuild the server:</p>
+<pre>cd web
+pnpm install
+pnpm build
+cd ..
+go build -o cription-router ./cmd/server</pre>
+<p>The router itself is running normally. The inherited panel is still available at <code>/management.html</code>.</p>
+</body>
+</html>

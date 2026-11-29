@@ -19,6 +19,7 @@ import (
 	"github.com/joho/godotenv"
 	configaccess "github.com/router-for-me/CLIProxyAPI/v8/internal/access/config_access"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/api"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/appdata"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/buildinfo"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/cmd"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
@@ -31,6 +32,7 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/redisqueue"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/safemode"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/service"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/store"
 	_ "github.com/router-for-me/CLIProxyAPI/v8/internal/translator"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/tui"
@@ -84,6 +86,18 @@ func logStartupErrorf(format string, args ...any) {
 func run() (exitStatus int) {
 	log.SetOutput(os.Stderr)
 
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "service":
+			return service.Main(os.Args[2:], os.Stdout)
+		case "open":
+			return service.Open(os.Stdout)
+		case "version", "--version", "-version":
+			fmt.Printf("cription-router %s (commit %s, built %s)\n", buildinfo.Version, buildinfo.Commit, buildinfo.BuildDate)
+			return 0
+		}
+	}
+
 	if len(os.Args) > 1 && os.Args[1] == "discover" {
 		discoverFlags := flag.NewFlagSet("discover", flag.ExitOnError)
 		timeoutSec := discoverFlags.Int("timeout", 3, "Discovery timeout in seconds")
@@ -95,7 +109,7 @@ func run() (exitStatus int) {
 		discoverFlags.Func("exclude", "Comma-separated interface names to skip", appendCSV(&exclude))
 		_ = discoverFlags.Parse(os.Args[2:])
 		if !*jsonOut {
-			fmt.Fprintf(os.Stderr, "CLIProxyAPI Version: %s, Commit: %s, BuiltAt: %s\n", buildinfo.Version, buildinfo.Commit, buildinfo.BuildDate)
+			fmt.Fprintf(os.Stderr, "Cription Router %s (commit %s, built %s)\n", buildinfo.Version, buildinfo.Commit, buildinfo.BuildDate)
 		}
 		cfgInclude, cfgExclude := cmd.LoadDiscoveryScanFilters(*configPathFlag)
 		include, exclude = cmd.ResolveDiscoveryInterfaceFilters(include, exclude, cfgInclude, cfgExclude)
@@ -113,7 +127,7 @@ func run() (exitStatus int) {
 	isJSONDiscover := argvEnablesBoolFlag(os.Args[1:], "discover-json")
 	isDiscoverMode := isJSONDiscover || argvEnablesBoolFlag(os.Args[1:], "discover")
 	if !isJSONDiscover {
-		fmt.Printf("CLIProxyAPI Version: %s, Commit: %s, BuiltAt: %s\n", buildinfo.Version, buildinfo.Commit, buildinfo.BuildDate)
+		fmt.Printf("Cription Router %s (commit %s, built %s)\n", buildinfo.Version, buildinfo.Commit, buildinfo.BuildDate)
 	}
 
 	// Command-line flags to control the application's behavior.
@@ -207,6 +221,15 @@ func run() (exitStatus int) {
 		})
 	}
 
+	if !isDiscoverMode {
+		if path, errDefault := resolveDefaultConfigPath(os.Args[1:]); errDefault != nil {
+			log.Errorf("failed to prepare the Cription Router data folder: %v", errDefault)
+			return 1
+		} else if path != "" {
+			DefaultConfigPath = path
+		}
+	}
+
 	pluginHost := pluginhost.New()
 	if !isDiscoverMode {
 		if bootstrapCfg := loadPluginBootstrapConfig(pluginBootstrapConfigPath(os.Args[1:], DefaultConfigPath)); bootstrapCfg != nil {
@@ -217,6 +240,10 @@ func run() (exitStatus int) {
 
 	// Parse the command-line flags.
 	flag.Parse()
+	if strings.TrimSpace(configPath) == "" {
+		// The -config default was captured before the data folder was resolved.
+		configPath = DefaultConfigPath
+	}
 
 	if discoverGateways || discoverJSON {
 		cfgInclude, cfgExclude := cmd.LoadDiscoveryScanFilters(configPath)
@@ -606,7 +633,7 @@ func run() (exitStatus int) {
 		return 1
 	}
 
-	log.Infof("CLIProxyAPI Version: %s, Commit: %s, BuiltAt: %s", buildinfo.Version, buildinfo.Commit, buildinfo.BuildDate)
+	log.Infof("Cription Router %s (commit %s, built %s)", buildinfo.Version, buildinfo.Commit, buildinfo.BuildDate)
 
 	// Set the log level based on the configuration.
 	util.SetLogLevel(cfg)
@@ -845,6 +872,36 @@ func resolveManagementBaseURL(flagURL string, cfg *config.Config) string {
 		port = cfg.Port
 	}
 	return fmt.Sprintf("http://127.0.0.1:%d", port)
+}
+
+// resolveDefaultConfigPath picks the config used when -config isn't given. A config.yaml in
+// the working directory wins (existing setups and development); otherwise the per-user data
+// folder is used, created with a working first-run config if needed. Cloud deploy mode keeps
+// its own behaviour. Returns "" when the inherited default applies.
+func resolveDefaultConfigPath(args []string) (string, error) {
+	if strings.TrimSpace(DefaultConfigPath) != "" || strings.EqualFold(strings.TrimSpace(os.Getenv("DEPLOY")), "cloud") {
+		return "", nil
+	}
+	if explicit := pluginBootstrapConfigPath(args, "\x00"); explicit != "\x00" {
+		return "", nil
+	}
+	if wd, err := os.Getwd(); err == nil {
+		if _, errStat := os.Stat(filepath.Join(wd, "config.yaml")); errStat == nil {
+			return "", nil
+		}
+	}
+	dir, err := appdata.Dir()
+	if err != nil {
+		return "", err
+	}
+	path, created, err := appdata.EnsureConfig(dir)
+	if err != nil {
+		return "", err
+	}
+	if created {
+		log.Infof("first run: created %s", path)
+	}
+	return path, nil
 }
 
 func pluginBootstrapConfigPath(args []string, defaultPath string) string {

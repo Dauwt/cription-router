@@ -691,6 +691,13 @@ func (h *Handler) buildAuthFileEntryLocked(auth *coreauth.Auth, quota authFileQu
 		"source":         "memory",
 		"size":           int64(0),
 	}
+	if auth.LastError != nil {
+		entry["last_error"] = gin.H{
+			"code":        auth.LastError.Code,
+			"message":     coreauth.SanitizeRenewalMessage(auth.LastError.Message),
+			"http_status": auth.LastError.HTTPStatus,
+		}
+	}
 	entry["success"] = auth.Success
 	entry["failed"] = auth.Failed
 	entry["recent_requests"] = auth.RecentRequestsSnapshot(time.Now())
@@ -797,6 +804,16 @@ func (h *Handler) buildAuthFileEntryLocked(auth *coreauth.Auth, quota authFileQu
 		if rawNote, ok := auth.Metadata["note"].(string); ok {
 			if trimmed := strings.TrimSpace(rawNote); trimmed != "" {
 				entry["note"] = trimmed
+			}
+		}
+	}
+	// Cription Router UI: the display nickname lives in the auth file metadata
+	// (written via PATCH .../credentials/fields {"nickname": "..."}), so it
+	// survives reloads and restarts without touching the inherited label logic.
+	if auth.Metadata != nil {
+		if rawNickname, ok := auth.Metadata["nickname"].(string); ok {
+			if trimmed := strings.TrimSpace(rawNickname); trimmed != "" {
+				entry["nickname"] = trimmed
 			}
 		}
 	}
