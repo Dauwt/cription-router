@@ -1,7 +1,15 @@
-import { siClaude, siGithubcopilot, siGoogle, siGooglecloud, siGooglegemini, siKimi, siMeta } from "simple-icons";
-
-/** An SVG path on a 24×24 grid (simple-icons format). */
-type IconPath = { path: string };
+// Single-colour provider marks (LobeHub Icons, MIT). See src/assets/providers/README.md.
+import antigravitySvg from "../assets/providers/antigravity.svg?raw";
+import claudeSvg from "../assets/providers/claude.svg?raw";
+import codexSvg from "../assets/providers/codex.svg?raw";
+import copilotSvg from "../assets/providers/copilot.svg?raw";
+import devinSvg from "../assets/providers/devin.svg?raw";
+import geminiCliSvg from "../assets/providers/gemini-cli.svg?raw";
+import geminiSvg from "../assets/providers/gemini.svg?raw";
+import kimiSvg from "../assets/providers/kimi.svg?raw";
+import metaSvg from "../assets/providers/meta.svg?raw";
+import vertexSvg from "../assets/providers/vertex.svg?raw";
+import xaiSvg from "../assets/providers/xai.svg?raw";
 
 export type Provider = {
   /** Provider id as reported by the backend (`credential.provider`). */
@@ -13,28 +21,27 @@ export type Provider = {
   featured: boolean;
   /** How the router signs in to this provider; absent when it can't be connected from the UI. */
   connect?: "browser" | "device";
-  /** Brand mark, if a licensed icon is available; otherwise a monogram is drawn. */
-  icon?: IconPath;
+  /** Single-colour 24×24 SVG markup drawn in currentColor; a monogram is used when absent. */
+  icon?: string;
   monogram: string;
   /** Tile background and foreground, tuned for the dark olive theme. */
   tile: string;
   glyph: string;
 };
 
-// To swap a monogram for an official mark, add `icon: { path: "<24×24 svg path>" }`.
 const providers: Provider[] = [
-  { id: "claude", connect: "browser", name: "Claude Code", hint: "Pro, Max, Team", featured: true, icon: siClaude, monogram: "C", tile: "#3a2a22", glyph: "#e8906f" },
-  { id: "codex", connect: "browser", name: "Codex", hint: "ChatGPT plans", featured: true, monogram: "O", tile: "#24302a", glyph: "#cfe0c8" },
-  { id: "xai", connect: "device", name: "xAI", hint: "Grok", featured: true, monogram: "X", tile: "#2a2a2a", glyph: "#ececec" },
-  { id: "antigravity", connect: "browser", name: "Antigravity", hint: "Google", featured: true, icon: siGoogle, monogram: "A", tile: "#232b36", glyph: "#9fb6d6" },
-  { id: "kimi", connect: "device", name: "Kimi", hint: "kimi.com", featured: false, icon: siKimi, monogram: "K", tile: "#2b2733", glyph: "#c9bde0" },
-  { id: "kimi-ai", connect: "device", name: "Kimi (kimi.ai)", hint: "kimi.ai", featured: false, icon: siKimi, monogram: "K", tile: "#2b2733", glyph: "#c9bde0" },
-  { id: "copilot", connect: "device", name: "GitHub Copilot", hint: "Copilot plans", featured: false, icon: siGithubcopilot, monogram: "G", tile: "#262a30", glyph: "#d0d7de" },
-  { id: "devin", connect: "browser", name: "Devin", hint: "Cognition", featured: false, monogram: "D", tile: "#24302e", glyph: "#a9d3c6" },
-  { id: "meta", connect: "device", name: "Meta", hint: "Muse", featured: false, icon: siMeta, monogram: "M", tile: "#1f2a36", glyph: "#8fb4e6" },
-  { id: "gemini", name: "Gemini", hint: "Google AI", featured: false, icon: siGooglegemini, monogram: "G", tile: "#2a2636", glyph: "#b9a7e0" },
-  { id: "gemini-cli", name: "Gemini CLI", hint: "Google AI", featured: false, icon: siGooglegemini, monogram: "G", tile: "#2a2636", glyph: "#b9a7e0" },
-  { id: "vertex", name: "Vertex AI", hint: "Google Cloud", featured: false, icon: siGooglecloud, monogram: "V", tile: "#232b36", glyph: "#9fb6d6" },
+  { id: "claude", connect: "browser", name: "Claude Code", hint: "Pro, Max, Team", featured: true, icon: claudeSvg, monogram: "C", tile: "#3a2a22", glyph: "#e8906f" },
+  { id: "codex", connect: "browser", name: "Codex", hint: "ChatGPT plans", featured: true, icon: codexSvg, monogram: "O", tile: "#24302a", glyph: "#cfe0c8" },
+  { id: "xai", connect: "device", name: "xAI", hint: "Grok", featured: true, icon: xaiSvg, monogram: "X", tile: "#2a2a2a", glyph: "#ececec" },
+  { id: "antigravity", connect: "browser", name: "Antigravity", hint: "Google", featured: true, icon: antigravitySvg, monogram: "A", tile: "#232b36", glyph: "#9fb6d6" },
+  { id: "kimi", connect: "device", name: "Kimi", hint: "kimi.com", featured: false, icon: kimiSvg, monogram: "K", tile: "#2b2733", glyph: "#c9bde0" },
+  { id: "kimi-ai", connect: "device", name: "Kimi (kimi.ai)", hint: "kimi.ai", featured: false, icon: kimiSvg, monogram: "K", tile: "#2b2733", glyph: "#c9bde0" },
+  { id: "copilot", connect: "device", name: "GitHub Copilot", hint: "Copilot plans", featured: false, icon: copilotSvg, monogram: "G", tile: "#262a30", glyph: "#d0d7de" },
+  { id: "devin", connect: "browser", name: "Devin", hint: "Cognition", featured: false, icon: devinSvg, monogram: "D", tile: "#24302e", glyph: "#a9d3c6" },
+  { id: "meta", connect: "device", name: "Meta", hint: "Muse", featured: false, icon: metaSvg, monogram: "M", tile: "#1f2a36", glyph: "#8fb4e6" },
+  { id: "gemini", name: "Gemini", hint: "Google AI", featured: false, icon: geminiSvg, monogram: "G", tile: "#2a2636", glyph: "#b9a7e0" },
+  { id: "gemini-cli", name: "Gemini CLI", hint: "Google AI", featured: false, icon: geminiCliSvg, monogram: "G", tile: "#2a2636", glyph: "#b9a7e0" },
+  { id: "vertex", name: "Vertex AI", hint: "Google Cloud", featured: false, icon: vertexSvg, monogram: "V", tile: "#232b36", glyph: "#9fb6d6" },
 ];
 
 const byId = new Map(providers.map((provider) => [provider.id, provider]));

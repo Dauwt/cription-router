@@ -69,3 +69,8 @@ Later: phone layout, light theme, an **Advanced** tab for inherited features (up
   `label` is never displayed: it falls back to the email. Plan names exist only for Codex today
   (`id_token.plan_type`). Claude's plan comes with the quota endpoint in step 4. The drawer shows
   "Last 3 hours" counts (the backend's in-memory window) until step 5 adds persisted history.
+- **Provider marks** come from LobeHub Icons (MIT), copied into `src/assets/providers/` and drawn
+  single-colour on a tinted tile. **Sign-in callback page**: the page providers redirect to after
+  login (`/anthropic|codex|antigravity|devin/callback`) is rendered by
+  `internal/api/oauth_callback_page.go` in the same olive style, with honest states (signed in and
+  closing itself, cancelled, provider error, incomplete link).
