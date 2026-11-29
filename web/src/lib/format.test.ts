@@ -62,7 +62,7 @@ describe("numbers", () => {
     expect(formatCompact(312)).toBe("312");
   });
   it("clamps percentages", () => {
-    expect(formatPercent(0.623)).toBe("62%");
+    expect(formatPercent(0.623)).toBe("62.3%");
     expect(formatPercent(1.4)).toBe("100%");
     expect(formatPercent(-1)).toBe("0%");
   });

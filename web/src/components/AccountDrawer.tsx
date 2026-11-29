@@ -7,6 +7,7 @@ import { formatCount, formatSince, parseDate } from "../lib/format";
 import { getProvider } from "../lib/providers";
 import { queryKeys, useNow, useRefreshQuota, useUsageHistory } from "../lib/queries";
 import { accountTotals } from "../lib/activity";
+import { modelName } from "../lib/models";
 import { mainWindows } from "../lib/quota";
 import { QuotaWindowRow } from "./QuotaWindows";
 import { rankOf } from "../lib/routing";
@@ -196,7 +197,7 @@ function NicknameField({ account, accounts }: { account: Credential; accounts: C
   );
 }
 
-function ModelsList({ account }: { account: Credential }) {
+export function ModelsList({ account }: { account: Credential }) {
   const [open, setOpen] = useState(false);
   const models = useQuery({
     queryKey: ["credential-models", account.id],
@@ -222,10 +223,10 @@ function ModelsList({ account }: { account: Credential }) {
           {models.isError && <ErrorText>{models.error.message}</ErrorText>}
           {models.data && models.data.models.length === 0 && <p className="text-xs text-muted">No models reported for this account yet.</p>}
           {models.data && models.data.models.length > 0 && (
-            <ul className="grid max-h-56 grid-cols-2 gap-x-3 gap-y-1 overflow-y-auto font-mono text-[11.5px] text-muted">
+            <ul className="grid max-h-56 grid-cols-2 gap-x-3 gap-y-1 overflow-y-auto text-xs text-muted">
               {models.data.models.map((model) => (
-                <li key={model.id} className="truncate" title={model.display_name ?? model.id}>
-                  {model.id}
+                <li key={model.id} className="truncate" title={model.id}>
+                  {modelName(model.id, model.display_name)}
                 </li>
               ))}
             </ul>
