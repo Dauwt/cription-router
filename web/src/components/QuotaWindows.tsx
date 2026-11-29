@@ -34,8 +34,13 @@ export function QuotaWindowRow({ window, now }: { window: QuotaWindow; now: numb
   );
 }
 
-/** Every reported window, with its label, meter and percentage left. */
-export function QuotaMiniBars({ quota, className }: { quota: AccountQuota | undefined; className?: string }) {
+/** Every reported window. Labels and percentages grow around a fixed-width meter. */
+export function QuotaMiniBars({ quota, className, barWidth = 142 }: {
+  quota: AccountQuota | undefined;
+  className?: string;
+  /** Track width, independent of label and percentage length. */
+  barWidth?: number;
+}) {
   if (!quota) return <div className={cx("text-[11px] text-dim", className)}>Checking quota…</div>;
   const { fiveHour, weekly, extra } = mainWindows(quota);
   const windows = [fiveHour, weekly, ...extra].filter((window): window is QuotaWindow => Boolean(window));
@@ -44,12 +49,15 @@ export function QuotaMiniBars({ quota, className }: { quota: AccountQuota | unde
     return <div className={cx("text-[11px] text-dim", className)}>{reason}</div>;
   }
   return (
-    <div className={cx("grid grid-cols-[minmax(26px,1fr)_minmax(24px,1fr)_auto] items-center gap-x-2 gap-y-1.5 text-[10px] text-muted", className)}>
+    <div
+      className={cx("grid w-max items-center gap-x-2 gap-y-1.5 text-[10px] text-muted", className)}
+      style={{ gridTemplateColumns: `minmax(26px, max-content) ${barWidth}px max-content` }}
+    >
       {windows.map((window) => {
         const left = remaining(window);
         return (
           <div key={window.id} className="contents">
-            <span className="min-w-0" title={window.label}>{shortLabel(window)}</span>
+            <span className="max-w-24 break-words" title={window.label}>{shortLabel(window)}</span>
             <QuotaBar remaining={left} label={`${window.label} quota`} />
             <span className={cx("shrink-0 font-mono tabular", left !== null && left < LOW_QUOTA && "text-warn")}>
               {left === null ? "Not reported" : `${formatPercent(left)} left`}

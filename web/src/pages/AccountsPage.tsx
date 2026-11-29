@@ -120,7 +120,7 @@ function AccountRow({
         (selected ? "bg-surface-2" : "bg-surface-1 hover:bg-surface-2/70")
       }
     >
-      <ProviderIcon provider={account.provider} size={26} />
+      <ProviderIcon provider={account.provider} size={40} />
       {/* The name is the keyboard-accessible way to open the drawer; the whole row is clickable too. */}
       <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left focus-visible:outline-offset-4">
         <span className="block truncate font-serif text-[17px]">{name}</span>
@@ -131,7 +131,7 @@ function AccountRow({
           {state.detail && state.tone !== "ok" && <span className="truncate text-dim">· {state.detail}</span>}
         </span>
       </button>
-      <QuotaMiniBars quota={quota} className="w-44 shrink-0" />
+      <QuotaMiniBars quota={quota} className="shrink-0" />
       <div onClick={(e) => e.stopPropagation()}>
         <Switch checked={!account.disabled} onChange={onToggle} disabled={busy} label={`Use ${name}`} />
       </div>

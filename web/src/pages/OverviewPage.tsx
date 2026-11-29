@@ -113,7 +113,7 @@ function AccountsPanel({ accounts, quotas, shares }: { accounts: Credential[]; q
                 to={`/accounts?account=${encodeURIComponent(account.id)}`}
                 className={cx("-mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-surface-2/60", account.disabled && "opacity-50")}
               >
-                <ProviderIcon provider={account.provider} size={22} />
+                <ProviderIcon provider={account.provider} size={32} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-serif text-[16px]">{accountName(account, accounts)}</span>
                   {state.tone !== "ok" && (
@@ -123,7 +123,7 @@ function AccountsPanel({ accounts, quotas, shares }: { accounts: Credential[]; q
                     </span>
                   )}
                 </span>
-                <QuotaMiniBars quota={quotas.get(account.id)} className="w-40 shrink-0" />
+                <QuotaMiniBars quota={quotas.get(account.id)} barWidth={126} className="shrink-0" />
                 <span className="w-11 shrink-0 text-right font-mono text-xs text-muted tabular">
                   {account.disabled ? "off" : share !== undefined ? `${Math.round(share * 100)}%` : "—"}
                 </span>
