@@ -800,6 +800,16 @@ func (h *Handler) buildAuthFileEntryLocked(auth *coreauth.Auth, quota authFileQu
 			}
 		}
 	}
+	// Cription Router UI: the display nickname lives in the auth file metadata
+	// (written via PATCH .../credentials/fields {"nickname": "..."}), so it
+	// survives reloads and restarts without touching the inherited label logic.
+	if auth.Metadata != nil {
+		if rawNickname, ok := auth.Metadata["nickname"].(string); ok {
+			if trimmed := strings.TrimSpace(rawNickname); trimmed != "" {
+				entry["nickname"] = trimmed
+			}
+		}
+	}
 	if weight, ok := authWeightValue(auth); ok {
 		entry[coreauth.AttributeWeight] = weight
 	}

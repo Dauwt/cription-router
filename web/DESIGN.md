@@ -33,7 +33,7 @@ Left sidebar (logo, nav, attention badge on Accounts; footer with router version
 
 ## Interaction rules
 
-- **Privacy**: account emails are blurred by default with a light, subtle blur (about 2 px). Clicking reveals; closing the drawer re-blurs. Nicknames and provider icons identify accounts everywhere else.
+- **Privacy**: account emails are blurred by default with a light, subtle blur (3 px). Clicking reveals; closing the drawer re-blurs. Nicknames and provider icons identify accounts everywhere else.
 - **Nicknames**: auto-assigned on connect ("Claude 3"), editable immediately in the connect modal and later in the drawer.
 - **Connect**: centred modal. Featured: Claude Code, Codex, xAI, Antigravity; "Show more" for the rest. Sign-in opens in a new tab and the modal closes once the account appears. Callback-URL paste fallback for remote setups.
 - **Drawer**: rename, blurred email, plan, status, routing summary, 24 h success/failure, last error, expandable full model list, Reconnect, Refresh quota, Remove (confirmed).
@@ -61,3 +61,11 @@ Reconnect signs in again into the same account (keeps nickname, priority and wei
 9. **Release plumbing**: build the UI in `Dockerfile` and the release workflow so shipped binaries include it.
 
 Later: phone layout, light theme, an **Advanced** tab for inherited features (upstream API keys, plugins, model aliases, config editor), which until then remain in the legacy panel.
+
+## Implementation notes
+
+- **Step 2.** Nicknames are stored as `nickname` in each auth file's metadata (via
+  `PATCH /v8/management/credentials/fields`) and returned by the credential list. The backend
+  `label` is never displayed: it falls back to the email. Plan names exist only for Codex today
+  (`id_token.plan_type`). Claude's plan comes with the quota endpoint in step 4. The drawer shows
+  "Last 3 hours" counts (the backend's in-memory window) until step 5 adds persisted history.

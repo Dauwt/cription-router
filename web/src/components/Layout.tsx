@@ -2,6 +2,8 @@ import { NavLink, Outlet, useLocation } from "react-router";
 import { formatDuration } from "../lib/format";
 import { needsAttention, useCredentials, useServerInfo } from "../lib/queries";
 import { useSession } from "../lib/session";
+import { ConnectProvider } from "../lib/connect";
+import { ConnectModal } from "./ConnectModal";
 import { Logo } from "./Logo";
 import { cx } from "./ui";
 
@@ -18,15 +20,18 @@ const nav = [
 export function Layout() {
   const location = useLocation();
   return (
-    <div className="grid min-h-screen grid-cols-[220px_1fr]">
-      <Sidebar />
-      <main className="min-w-0 px-12 py-10">
-        {/* Keyed on the path so each page fades in briefly on navigation. */}
-        <div key={location.pathname} className="mx-auto max-w-[1080px] animate-fade-in">
-          <Outlet />
-        </div>
-      </main>
-    </div>
+    <ConnectProvider>
+      <div className="grid min-h-screen grid-cols-[220px_1fr]">
+        <Sidebar />
+        <main className="min-w-0 px-12 py-10">
+          {/* Keyed on the path so each page fades in briefly on navigation. */}
+          <div key={location.pathname} className="mx-auto max-w-[1080px] animate-fade-in">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+      <ConnectModal />
+    </ConnectProvider>
   );
 }
 

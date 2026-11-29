@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { needsSignIn } from "./accounts";
 import { api, endpoints, type Credential, type CredentialList, type ServerInfo } from "./api";
 
 export const queryKeys = {
@@ -25,5 +26,5 @@ export function useServerInfo() {
 
 /** Accounts that are switched on but can't currently serve traffic. */
 export function needsAttention(account: Credential): boolean {
-  return !account.disabled && (account.status === "error" || account.unavailable);
+  return !account.disabled && (account.status === "error" || account.unavailable || needsSignIn(account));
 }

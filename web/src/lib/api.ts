@@ -78,7 +78,6 @@ export type Credential = {
   name: string;
   provider: string;
   label?: string;
-  email?: string;
   account?: string;
   account_type?: string;
   note?: string;
@@ -96,6 +95,17 @@ export type Credential = {
   success?: number;
   failed?: number;
   supports_quota?: boolean;
+  /** Cription Router display name, stored in the auth file metadata. */
+  nickname?: string;
+  /** Only shown blurred, in the account drawer. */
+  email?: string;
+  /** Codex: claims from the ChatGPT id_token (plan_type is plus, pro, team…). */
+  id_token?: { plan_type?: string };
+  /** 20 ten-minute buckets (oldest first), roughly the last 3 h 20 m. */
+  recent_requests?: Array<{ time: string; success: number; failed: number }>;
+  requires_sign_in?: boolean;
+  next_action?: string;
+  refresh_error?: { code?: string; message?: string; http_status?: number };
 };
 
 export type CredentialList = { observed_at: string; files: Credential[] };
@@ -115,4 +125,28 @@ export const endpoints = {
   serverInfo: "/v8/management/server/info",
   credentials: "/v8/management/credentials",
   credentialStatus: "/v8/management/credentials/status",
+  credentialFields: "/v8/management/credentials/fields",
+  credentialModels: "/v8/management/credentials/models",
+  oauthStart: "/v8/management/oauth/auth-url",
+  oauthStatus: "/v8/management/oauth/status",
+  oauthCallback: "/v8/management/oauth/callback",
+  oauthSession: "/v8/management/oauth/session",
 } as const;
+
+export type OAuthStart = {
+  status: "ok";
+  url: string;
+  state: string;
+  /** "device" for code-entry flows (xAI, Kimi, Meta, Copilot); absent for browser-redirect flows. */
+  flow?: "device";
+  user_code?: string;
+  expires_in?: number;
+  target_auth_id?: string;
+};
+
+export type OAuthStatus =
+  | { status: "wait" }
+  | { status: "error"; error?: string }
+  | { status: "ok"; auth_id?: string; verification_error?: string };
+
+export type ModelList = { models: Array<{ id: string; display_name?: string; owned_by?: string }> };

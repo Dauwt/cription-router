@@ -1,16 +1,23 @@
+import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, endpoints, type Credential } from "../lib/api";
-import { accountName, groupByProvider, readiness } from "../lib/accounts";
+import { accountName, groupByProvider, planLabel, readiness } from "../lib/accounts";
+import { useConnect } from "../lib/connect";
 import { getProvider } from "../lib/providers";
 import { queryKeys, useCredentials } from "../lib/queries";
+import { AccountDrawer } from "../components/AccountDrawer";
 import { ProviderIcon } from "../components/ProviderIcon";
-import { EmptyState, ErrorText, PageHeader, SectionLabel, Skeleton, StatusDot, Switch, useToast } from "../components/ui";
+import { Welcome } from "../components/Welcome";
+import { Button, ErrorText, PageHeader, SectionLabel, Skeleton, StatusDot, Switch, useToast } from "../components/ui";
 
 export function AccountsPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
+  const { connect } = useConnect();
   const credentials = useCredentials();
   const accounts = credentials.data?.files ?? [];
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = accounts.find((a) => a.id === selectedId) ?? null;
 
   const setEnabled = useMutation({
     mutationFn: ({ account, enabled }: { account: Credential; enabled: boolean }) =>
@@ -22,6 +29,8 @@ export function AccountsPage() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.credentials }),
   });
 
+  if (credentials.data && accounts.length === 0) return <Welcome />;
+
   const active = accounts.filter((a) => !a.disabled).length;
 
   return (
@@ -29,6 +38,7 @@ export function AccountsPage() {
       <PageHeader
         title="Accounts"
         description={credentials.data ? `${accounts.length} connected · ${active} receiving traffic` : undefined}
+        actions={<Button onClick={() => connect()}>+ Connect account</Button>}
       />
 
       {credentials.isPending && (
@@ -40,42 +50,71 @@ export function AccountsPage() {
       )}
       {credentials.isError && <ErrorText>Couldn't load accounts: {credentials.error.message}</ErrorText>}
 
-      {credentials.data && accounts.length === 0 && (
-        <EmptyState title="No accounts connected yet">
-          Connecting from here arrives in the next step. For now, sign in with the CLI, for example{" "}
-          <code>--claude-login</code> or <code>--codex-login</code>.
-        </EmptyState>
-      )}
-
       <div className="space-y-8">
         {groupByProvider(accounts).map(([provider, group]) => (
           <section key={provider}>
             <SectionLabel>{getProvider(provider).name}</SectionLabel>
             <div className="space-y-1">
-              {group.map((account) => {
-                const name = accountName(account, accounts);
-                const state = readiness(account);
-                const busy = setEnabled.isPending && setEnabled.variables?.account.id === account.id;
-                return (
-                  <div key={account.id} className="flex items-center gap-4 rounded-lg bg-surface-1 px-4 py-3 transition-colors hover:bg-surface-2/70">
-                    <ProviderIcon provider={account.provider} size={24} />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate font-serif text-[17px]">{name}</div>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
-                        <StatusDot tone={state.tone} />
-                        <span>{state.label}</span>
-                        {account.account_type && <span>· {account.account_type}</span>}
-                        {state.detail && <span className="truncate text-dim">· {state.detail}</span>}
-                      </div>
-                    </div>
-                    <Switch checked={!account.disabled} onChange={(enabled) => setEnabled.mutate({ account, enabled })} disabled={busy} label={`Use ${name}`} />
-                  </div>
-                );
-              })}
+              {group.map((account) => (
+                <AccountRow
+                  key={account.id}
+                  account={account}
+                  name={accountName(account, accounts)}
+                  selected={account.id === selectedId}
+                  busy={setEnabled.isPending && setEnabled.variables?.account.id === account.id}
+                  onOpen={() => setSelectedId(account.id)}
+                  onToggle={(enabled) => setEnabled.mutate({ account, enabled })}
+                />
+              ))}
             </div>
           </section>
         ))}
       </div>
+
+      <AccountDrawer account={selected} accounts={accounts} onClose={() => setSelectedId(null)} />
     </>
+  );
+}
+
+function AccountRow({
+  account,
+  name,
+  selected,
+  busy,
+  onOpen,
+  onToggle,
+}: {
+  account: Credential;
+  name: string;
+  selected: boolean;
+  busy: boolean;
+  onOpen: () => void;
+  onToggle: (enabled: boolean) => void;
+}) {
+  const state = readiness(account);
+  const plan = planLabel(account);
+  return (
+    <div
+      onClick={onOpen}
+      className={
+        "group flex cursor-pointer items-center gap-4 rounded-lg px-4 py-3 transition-colors duration-150 " +
+        (selected ? "bg-surface-2" : "bg-surface-1 hover:bg-surface-2/70")
+      }
+    >
+      <ProviderIcon provider={account.provider} size={26} />
+      {/* The name is the keyboard-accessible way to open the drawer; the whole row is clickable too. */}
+      <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left focus-visible:outline-offset-4">
+        <span className="block truncate font-serif text-[17px]">{name}</span>
+        <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+          <StatusDot tone={state.tone} />
+          <span>{state.label}</span>
+          {plan && <span>· {plan}</span>}
+          {state.detail && state.tone !== "ok" && <span className="truncate text-dim">· {state.detail}</span>}
+        </span>
+      </button>
+      <div onClick={(e) => e.stopPropagation()}>
+        <Switch checked={!account.disabled} onChange={onToggle} disabled={busy} label={`Use ${name}`} />
+      </div>
+    </div>
   );
 }

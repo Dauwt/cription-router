@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
 import { Layout } from "./components/Layout";
 import { AccountsPage } from "./pages/AccountsPage";
 import { PlaceholderPage } from "./pages/Placeholder";
+import { OverviewPage } from "./pages/OverviewPage";
 
 const router = createBrowserRouter(
   [
@@ -10,22 +11,7 @@ const router = createBrowserRouter(
       element: <Layout />,
       children: [
         { index: true, element: <Navigate to="/overview" replace /> },
-        {
-          path: "overview",
-          element: (
-            <PlaceholderPage
-              title="Overview"
-              description="Is everything OK, and what happens next?"
-              planned={[
-                "Health headline across all accounts",
-                "Top accounts with quota left and share of traffic",
-                "Needs attention, with a direct action for each",
-                "Upcoming resets, tiled per account",
-                "Traffic by account",
-              ]}
-            />
-          ),
-        },
+        { path: "overview", element: <OverviewPage /> },
         { path: "accounts", element: <AccountsPage /> },
         {
           path: "routing",
