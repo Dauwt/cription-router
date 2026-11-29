@@ -89,3 +89,11 @@ Later: phone layout, light theme, an **Advanced** tab for inherited features (up
   per account. Windows are normalised (`used_percent`, `resets_at`, `window_seconds`, `kind`).
   The reset calendar tiles windows backwards and forwards from the reset time across the range
   (5-hour mode: 3 days; weekly: 2 weeks from Sunday).
+- **Step 5.** `internal/usagehistory` is a usage plugin that adds every finished request into
+  hourly per-account buckets (requests, failed, tokens in/out, cached) and writes them to the
+  router's key-value store (bbolt) every 30 s and before each read; buckets expire after 92 days.
+  Without a KV store it falls back to memory and the Activity page says so.
+  `GET /v8/management/usage/history?range=24h|7d|30d|90d&utc_offset_minutes=` returns hourly,
+  6-hourly or daily buckets (daily aligned to local midnight). Account series colours are a
+  fixed, validated palette (dataviz validator, dark surface) assigned by connection order; the
+  7th account onwards folds into "Other".

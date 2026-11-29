@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { needsSignIn } from "./accounts";
-import { api, endpoints, type AccountQuota, type Credential, type CredentialList, type QuotaList, type ServerInfo } from "./api";
+import { api, endpoints, type AccountQuota, type Credential, type CredentialList, type QuotaList, type ServerInfo, type UsageHistory } from "./api";
 
 export const queryKeys = {
   credentials: ["credentials"] as const,
@@ -65,4 +65,17 @@ export function useNow(intervalMs = 30_000): number {
     return () => window.clearInterval(id);
   }, [intervalMs]);
   return now;
+}
+
+export type UsageRange = UsageHistory["range"];
+
+/** Per-account request and token history. Day buckets follow the browser's local midnight. */
+export function useUsageHistory(range: UsageRange) {
+  return useQuery({
+    queryKey: ["usage-history", range],
+    queryFn: () =>
+      api<UsageHistory>(`${endpoints.usageHistory}?range=${range}&utc_offset_minutes=${-new Date().getTimezoneOffset()}`),
+    refetchInterval: range === "24h" ? 60_000 : 5 * 60_000,
+    placeholderData: (previous) => previous,
+  });
 }

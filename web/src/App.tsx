@@ -5,6 +5,7 @@ import { PlaceholderPage } from "./pages/Placeholder";
 import { OverviewPage } from "./pages/OverviewPage";
 import { RoutingPage } from "./pages/RoutingPage";
 import { QuotaPage } from "./pages/QuotaPage";
+import { ActivityPage } from "./pages/ActivityPage";
 
 const router = createBrowserRouter(
   [
@@ -17,16 +18,7 @@ const router = createBrowserRouter(
         { path: "accounts", element: <AccountsPage /> },
         { path: "routing", element: <RoutingPage /> },
         { path: "quota", element: <QuotaPage />, handle: { wide: true } },
-        {
-          path: "activity",
-          element: (
-            <PlaceholderPage
-              title="Activity"
-              description="Requests and tokens per account."
-              planned={["Requests or tokens over 24 h, 7 d, 30 d and 90 d", "Per-account summary", "History that survives restarts"]}
-            />
-          ),
-        },
+        { path: "activity", element: <ActivityPage />, handle: { wide: true } },
         {
           path: "settings",
           element: (

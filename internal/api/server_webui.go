@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/buildinfo"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/usagehistory"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/webui"
 	log "github.com/sirupsen/logrus"
 )
@@ -28,6 +29,8 @@ const (
 // even before a management secret exists.
 func (s *Server) registerWebUIRoutes() {
 	s.webUI = webui.New()
+	// Start recording per-account usage history for the Activity page (once per process).
+	usagehistory.Default()
 	redirect := func(c *gin.Context) { c.Redirect(http.StatusMovedPermanently, webui.BasePath) }
 	s.engine.GET(webUIRedirectFromBarePath, redirect)
 	s.engine.HEAD(webUIRedirectFromBarePath, redirect)

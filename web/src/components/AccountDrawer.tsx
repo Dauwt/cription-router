@@ -5,7 +5,8 @@ import { accountName, needsSignIn, planLabel, readiness, recentCounts } from "..
 import { useConnect } from "../lib/connect";
 import { formatCount, formatSince, parseDate } from "../lib/format";
 import { getProvider } from "../lib/providers";
-import { queryKeys, useNow, useRefreshQuota } from "../lib/queries";
+import { queryKeys, useNow, useRefreshQuota, useUsageHistory } from "../lib/queries";
+import { accountTotals } from "../lib/activity";
 import { mainWindows } from "../lib/quota";
 import { QuotaWindowRow } from "./QuotaWindows";
 import { rankOf } from "../lib/routing";
@@ -57,7 +58,9 @@ function DrawerBody({ account, accounts, quota, onClose }: { account: Credential
   };
   const state = readiness(account);
   const plan = quota?.plan || planLabel(account);
-  const recent = recentCounts(account);
+  const day = useUsageHistory("24h");
+  const last24 = accountTotals(day.data, account.id);
+  const recent = last24 ? { ok: last24.r - last24.f, failed: last24.f } : recentCounts(account);
   const signIn = needsSignIn(account) || account.status === "error";
   const problem = account.refresh_error?.message || (state.tone !== "ok" ? state.detail : undefined);
   const refreshed = parseDate(account.last_refresh);
@@ -93,7 +96,7 @@ function DrawerBody({ account, accounts, quota, onClose }: { account: Credential
           {rankOf(account, accounts) === 1 && <span className="text-muted"> (preferred)</span>}
           {account.weight !== undefined && <span className="text-muted"> · weight {account.weight}</span>}
         </Row>
-        <Row label="Last 3 hours">
+        <Row label={last24 ? "Last 24 hours" : "Last 3 hours"}>
           {formatCount(recent.ok)} ok
           <span className={cx(recent.failed > 0 ? "text-warn" : "text-muted")}> · {formatCount(recent.failed)} failed</span>
         </Row>

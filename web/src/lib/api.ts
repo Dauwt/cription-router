@@ -134,6 +134,7 @@ export const endpoints = {
   routing: "/v8/management/routing",
   quota: "/v8/management/quota",
   quotaRefresh: "/v8/management/quota/refresh",
+  usageHistory: "/v8/management/usage/history",
 } as const;
 
 export type OAuthStart = {
@@ -177,3 +178,16 @@ export type AccountQuota = {
 };
 
 export type QuotaList = { accounts: AccountQuota[] };
+
+export type UsageCounts = { r: number; f: number; i: number; o: number; c: number };
+
+export type UsageHistory = {
+  range: "24h" | "7d" | "30d" | "90d";
+  start: number;
+  bucket_seconds: number;
+  /** Bucket start times, unix seconds. */
+  buckets: number[];
+  accounts: Array<{ auth_id: string; buckets: UsageCounts[]; total: UsageCounts }>;
+  /** False when the router has no key-value store and history won't survive a restart. */
+  persisted: boolean;
+};
