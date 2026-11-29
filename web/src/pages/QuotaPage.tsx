@@ -69,7 +69,7 @@ export function QuotaPage() {
         quota.data && (
           <>
             <ResetCalendar quotas={quotas} accounts={accounts} now={now} />
-            <div className="mt-2 grid grid-cols-1 gap-2 lg:grid-cols-2">
+            <div className="mt-2 grid grid-cols-1 gap-2 lg:grid-cols-2 2xl:grid-cols-3">
               {accounts.map((account) => (
                 <QuotaCard key={account.id} account={account} accounts={accounts} quota={byAccount.get(account.id)} now={now} />
               ))}

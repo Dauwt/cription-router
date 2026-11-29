@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useLocation } from "react-router";
+import { NavLink, Outlet, useLocation, useMatches } from "react-router";
 import { formatDuration } from "../lib/format";
 import { needsAttention, useCredentials, useServerInfo } from "../lib/queries";
 import { useSession } from "../lib/session";
@@ -17,15 +17,21 @@ const nav = [
   { to: "/settings", label: "Settings" },
 ];
 
+/** Routes can set `handle: { wide: true }` to use the full width (e.g. the quota calendar). */
+function useWideLayout(): boolean {
+  return useMatches().some((match) => (match.handle as { wide?: boolean } | undefined)?.wide === true);
+}
+
 export function Layout() {
   const location = useLocation();
+  const wide = useWideLayout();
   return (
     <ConnectProvider>
       <div className="grid min-h-screen grid-cols-[220px_1fr]">
         <Sidebar />
         <main className="min-w-0 px-12 py-10">
           {/* Keyed on the path so each page fades in briefly on navigation. */}
-          <div key={location.pathname} className="mx-auto max-w-[1080px] animate-fade-in">
+          <div key={location.pathname} className={cx("mx-auto animate-fade-in", wide ? "max-w-[1600px]" : "max-w-[1080px]")}>
             <Outlet />
           </div>
         </main>

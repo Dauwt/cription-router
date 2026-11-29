@@ -16,7 +16,7 @@ const router = createBrowserRouter(
         { path: "overview", element: <OverviewPage /> },
         { path: "accounts", element: <AccountsPage /> },
         { path: "routing", element: <RoutingPage /> },
-        { path: "quota", element: <QuotaPage /> },
+        { path: "quota", element: <QuotaPage />, handle: { wide: true } },
         {
           path: "activity",
           element: (
