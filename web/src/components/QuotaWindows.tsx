@@ -34,30 +34,48 @@ export function QuotaWindowRow({ window, now }: { window: QuotaWindow; now: numb
   );
 }
 
-/** Every reported window. Labels and percentages grow around a fixed-width meter. */
+// Shared geometry keeps quota columns aligned even when values or labels differ.
+const WINDOW_LABEL_WIDTH = 64;
+const PERCENT_WIDTH = 96;
+const COLUMN_GAP = 8;
+const WINDOW_HEIGHT = 14;
+const WINDOW_GAP = 6;
+
+export function quotaMiniWidth(barWidth: number): number {
+  return WINDOW_LABEL_WIDTH + barWidth + PERCENT_WIDTH + 2 * COLUMN_GAP;
+}
+
+/** All account lists reserve room for their largest quota stack, including loading rows. */
+export function accountRowHeight(quotas: Array<AccountQuota | undefined>): number {
+  const windows = Math.max(2, ...quotas.map((quota) => quota?.windows.length ?? 0));
+  return Math.max(72, 24 + windows * WINDOW_HEIGHT + (windows - 1) * WINDOW_GAP);
+}
+
+/** Every reported window, in columns shared by all account rows. */
 export function QuotaMiniBars({ quota, className, barWidth = 142 }: {
   quota: AccountQuota | undefined;
   className?: string;
   /** Track width, independent of label and percentage length. */
   barWidth?: number;
 }) {
-  if (!quota) return <div className={cx("text-[11px] text-dim", className)}>Checking quota…</div>;
+  const width = quotaMiniWidth(barWidth);
+  if (!quota) return <div style={{ width }} className={cx("text-[11px] text-dim", className)}>Checking quota…</div>;
   const { fiveHour, weekly, extra } = mainWindows(quota);
   const windows = [fiveHour, weekly, ...extra].filter((window): window is QuotaWindow => Boolean(window));
   if (windows.length === 0) {
     const reason = quota.error?.kind === "unsupported" ? "Quota not available yet" : quota.error?.kind === "reconnect" ? "Reconnect to read quota" : "No quota reported";
-    return <div className={cx("text-[11px] text-dim", className)}>{reason}</div>;
+    return <div style={{ width }} className={cx("text-[11px] text-dim", className)}>{reason}</div>;
   }
   return (
     <div
       className={cx("grid w-max items-center gap-x-2 gap-y-1.5 text-[10px] text-muted", className)}
-      style={{ gridTemplateColumns: `minmax(26px, max-content) ${barWidth}px max-content` }}
+      style={{ width, gridTemplateColumns: `${WINDOW_LABEL_WIDTH}px ${barWidth}px ${PERCENT_WIDTH}px`, gridAutoRows: WINDOW_HEIGHT }}
     >
       {windows.map((window) => {
         const left = remaining(window);
         return (
           <div key={window.id} className="contents">
-            <span className="max-w-24 break-words" title={window.label}>{shortLabel(window)}</span>
+            <span className="truncate" title={window.label}>{shortLabel(window)}</span>
             <QuotaBar remaining={left} label={`${window.label} quota`} />
             <span className={cx("shrink-0 font-mono tabular", left !== null && left < LOW_QUOTA && "text-warn")}>
               {left === null ? "Not reported" : `${formatPercent(left)} left`}
