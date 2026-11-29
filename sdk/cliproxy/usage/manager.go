@@ -645,6 +645,7 @@ type Manager struct {
 	cond   *sync.Cond
 	queue  []queueItem
 	closed bool
+	done   chan struct{}
 
 	pluginsMu sync.RWMutex
 	plugins   []Plugin
@@ -653,7 +654,7 @@ type Manager struct {
 
 // NewManager constructs a manager with a buffered queue.
 func NewManager(buffer int) *Manager {
-	m := &Manager{}
+	m := &Manager{done: make(chan struct{})}
 	m.cond = sync.NewCond(&m.mu)
 	return m
 }
@@ -673,11 +674,14 @@ func (m *Manager) Start(ctx context.Context) {
 	})
 }
 
-// Stop stops the dispatcher and drains the queue.
+// Stop initiates dispatcher shutdown and queue draining without waiting.
+// Use StopAndWait before flushing or closing usage plugins.
 func (m *Manager) Stop() {
 	if m == nil {
 		return
 	}
+	// Ensure even a never-started dispatcher can be stopped and awaited.
+	m.Start(context.Background())
 	m.stopOnce.Do(func() {
 		if m.cancel != nil {
 			m.cancel()
@@ -687,6 +691,21 @@ func (m *Manager) Stop() {
 		m.mu.Unlock()
 		m.cond.Broadcast()
 	})
+}
+
+// StopAndWait rejects new records and waits for all accepted records to reach
+// the usage plugins. Call before flushing plugins or closing their stores.
+func (m *Manager) StopAndWait(ctx context.Context) error {
+	if m == nil {
+		return nil
+	}
+	m.Stop()
+	select {
+	case <-m.done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // Register appends a plugin to the delivery list.
@@ -782,6 +801,7 @@ func (m *Manager) Publish(ctx context.Context, record Record) {
 }
 
 func (m *Manager) run(ctx context.Context) {
+	defer close(m.done)
 	for {
 		m.mu.Lock()
 		for !m.closed && len(m.queue) == 0 {

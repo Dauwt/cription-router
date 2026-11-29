@@ -32,12 +32,36 @@ export function assignSeries(history: UsageHistory, credentials: Credential[]): 
 }
 
 export function metricValue(counts: UsageCounts, metric: Metric): number {
-  return metric === "requests" ? counts.r : counts.i + counts.o;
+  return metric === "requests" ? counts.r : counts.t;
 }
 
-const zero = (): UsageCounts => ({ r: 0, f: 0, i: 0, o: 0, c: 0 });
+const zero = (): UsageCounts => ({ r: 0, f: 0, i: 0, o: 0, c: 0, w: 0, t: 0, u: 0, p: 0 });
 function add(a: UsageCounts, b: UsageCounts): UsageCounts {
-  return { r: a.r + b.r, f: a.f + b.f, i: a.i + b.i, o: a.o + b.o, c: a.c + b.c };
+  return {
+    r: a.r + b.r, f: a.f + b.f, i: a.i + b.i, o: a.o + b.o,
+    c: a.c + b.c, w: a.w + b.w, t: a.t + b.t, u: a.u + b.u, p: a.p + b.p,
+  };
+}
+
+export function historyTotals(history: UsageHistory): UsageCounts {
+  return history.accounts.reduce((sum, account) => add(sum, account.total), zero());
+}
+
+/** Compatibility with routers whose history predates canonical accounting. */
+export function normalizeUsageCounts(counts: UsageCounts): UsageCounts {
+  const input = counts.t === undefined ? Math.max(counts.i, counts.c) : counts.i;
+  return {
+    ...counts, i: input, t: counts.t ?? input + counts.o,
+    w: counts.w ?? 0, u: counts.u ?? 0, p: counts.p ?? counts.r,
+  };
+}
+
+export function historyPeriod(history: UsageHistory, now = Date.now()): string {
+  const end = history.buckets.at(-1);
+  if (end === undefined) return "";
+  const format = (seconds: number) => new Date(seconds * 1000).toLocaleString(undefined,
+    { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return `${format(history.start)} – ${format(Math.min(end + history.bucket_seconds, now / 1000))}`;
 }
 
 /** values[bucket][seriesIndex] for the chart, with folded accounts summed into "Other". */

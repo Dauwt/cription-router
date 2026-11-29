@@ -71,11 +71,12 @@ func (h *Handler) GetUsageHistoryV8(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"range":          name,
-		"start":          result.Start,
-		"bucket_seconds": result.BucketSeconds,
-		"buckets":        result.Buckets,
-		"accounts":       result.Accounts,
-		"persisted":      result.Persisted,
+		"range":            name,
+		"start":            result.Start,
+		"bucket_seconds":   result.BucketSeconds,
+		"buckets":          result.Buckets,
+		"accounts":         result.Accounts,
+		"persisted":        result.Persisted,
+		"accounting_since": result.AccountingSince,
 	})
 }

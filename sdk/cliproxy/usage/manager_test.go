@@ -256,3 +256,39 @@ func TestManagerReleasesConsumedQueueItemReferencesWhenIdle(t *testing.T) {
 		t.Fatalf("consumed record ResponseHeaders backing value is still retained while manager is idle")
 	}
 }
+
+type blockingDrainPlugin struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (p *blockingDrainPlugin) HandleUsage(_ context.Context, _ Record) {
+	close(p.entered)
+	<-p.release
+}
+
+func TestStopAndWaitHonorsDeadlineAndCanBeRetried(t *testing.T) {
+	mgr := NewManager(1)
+	p := &blockingDrainPlugin{entered: make(chan struct{}), release: make(chan struct{})}
+	mgr.Register(p)
+	mgr.Publish(context.Background(), Record{})
+	<-p.entered
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := mgr.StopAndWait(ctx); err != context.Canceled {
+		t.Fatalf("got %v, want cancellation", err)
+	}
+	// Once stopped, additional publications must not reach the plugin.
+	mgr.Publish(context.Background(), Record{})
+	close(p.release)
+	if err := mgr.StopAndWait(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStopAndWaitBeforeStart(t *testing.T) {
+	mgr := NewManager(1)
+	if err := mgr.StopAndWait(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}

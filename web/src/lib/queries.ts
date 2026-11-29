@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { needsSignIn } from "./accounts";
+import { normalizeUsageCounts } from "./activity";
 import { api, endpoints, type AccountQuota, type Credential, type CredentialList, type QuotaList, type ServerInfo, type UsageHistory } from "./api";
 
 export const queryKeys = {
@@ -85,6 +86,6 @@ export function normalizeUsageHistory(history: UsageHistory): UsageHistory {
   return {
     ...history,
     buckets: history.buckets ?? [],
-    accounts: (history.accounts ?? []).map((a) => ({ ...a, buckets: a.buckets ?? [] })),
+    accounts: (history.accounts ?? []).map((a) => ({ ...a, total: normalizeUsageCounts(a.total), buckets: (a.buckets ?? []).map(normalizeUsageCounts) })),
   };
 }

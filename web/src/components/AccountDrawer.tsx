@@ -115,7 +115,7 @@ function AccountDetails({ account, accounts, quota, onClose }: { account: Creden
           {rankOf(account, accounts) === 1 && <span className="text-muted"> (preferred)</span>}
           {account.weight !== undefined && <span className="text-muted"> · weight {account.weight}</span>}
         </Row>
-        <Row label={last24 ? "Last 24 hours" : "Last 3 hours"}>
+        <Row label={last24 ? "24 hourly buckets" : "Last 3 hours"}>
           {formatCount(recent.ok)} ok
           <span className={cx(recent.failed > 0 ? "text-warn" : "text-muted")}> · {formatCount(recent.failed)} failed</span>
         </Row>

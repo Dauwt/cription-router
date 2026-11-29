@@ -188,7 +188,8 @@ export type AccountQuota = {
 
 export type QuotaList = { accounts: AccountQuota[] };
 
-export type UsageCounts = { r: number; f: number; i: number; o: number; c: number };
+/** i includes cache reads and writes; c and w are subsets, not extra tokens. */
+export type UsageCounts = { r: number; f: number; i: number; o: number; c: number; w: number; t: number; u: number; p: number };
 
 export type UsageHistory = {
   range: "24h" | "7d" | "30d" | "90d";
@@ -199,6 +200,8 @@ export type UsageHistory = {
   accounts: Array<{ auth_id: string; buckets: UsageCounts[]; total: UsageCounts }>;
   /** False when the router has no key-value store and history won't survive a restart. */
   persisted: boolean;
+  /** When the router started preserving complete token accounting, unix seconds. */
+  accounting_since?: number;
 };
 
 export type RouterSettings = {
