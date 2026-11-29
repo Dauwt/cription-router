@@ -83,6 +83,7 @@ func TestSaveTokenRecord_PreservesExistingAuthFileSettings(t *testing.T) {
 		"headers":       map[string]any{"User-Agent": "Custom"},
 		"models":        []any{"o3-mini"},
 		"thinking":      map[string]any{"enabled": true},
+		"appearance":    map[string]any{"icon": "chatgpt-logo", "accent": "rose", "background": "plum", "foreground": "cream"},
 		"priority":      float64(2),
 	}
 	raw, errMarshal := json.Marshal(initialContent)
@@ -145,6 +146,9 @@ func TestSaveTokenRecord_PreservesExistingAuthFileSettings(t *testing.T) {
 	}
 
 	// Verify user-configured fields were preserved
+	if !reflect.DeepEqual(saved["appearance"], initialContent["appearance"]) {
+		t.Errorf("appearance lost during reconnect: %#v", saved["appearance"])
+	}
 	if saved["prefix"] != "custom-prefix" {
 		t.Errorf("prefix = %v, want custom-prefix", saved["prefix"])
 	}

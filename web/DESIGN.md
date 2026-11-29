@@ -11,7 +11,7 @@ Quota calendar, drawer, connect flow, Activity).
 | Theme | Dark only for now, built on colour tokens so a light theme can follow |
 | Palette | **Olive slate**. `bg #161814`, `surface-1 #1e211c`, `surface-2 #272b24`, `surface-3 #30352c`, `text #ecebe4`, `muted #a3a69a`, `dim #6f7368` |
 | Accent | **Terracotta `#dc6446`** (from the logo) for primary actions, switches and selected states |
-| Status | ok = sage `#a3b18a`, warning = `#d6a24a`, error = terracotta. Chart series: sage, slate `#8a9bb1`, sand `#d6b98a`, then muted olives |
+| Status | ok = sage `#a3b18a`, warning = `#d6a24a`, error = terracotta. Account accents: Blue, Sage, Lavender, Teal, Amber and Rose from the shared appearance preset catalog |
 | Shape | No borders. Surfaces are separated by background tint only. Soft radius (8–12 px). Dashed outlines only for drop targets |
 | Type | Serif (**Source Serif 4**) for headings, account names and large numbers; italic serif allowed in headlines. **Inter** for everything else. Both self-hosted (OFL) so the UI works offline |
 | Logo | Olive colourway (`public/logo.svg`): navy → `#30352c`, white → cream `#ecebe4`, terracotta unchanged. Built without a full-square base so there's no light rim on the rounded edge. Same file is the favicon |
@@ -94,9 +94,9 @@ Later: phone layout, light theme, an **Advanced** tab for inherited features (up
   router's key-value store (bbolt) every 30 s and before each read; buckets expire after 92 days.
   Without a KV store it falls back to memory and the Activity page says so.
   `GET /v8/management/usage/history?range=24h|7d|30d|90d&utc_offset_minutes=` returns hourly,
-  6-hourly or daily buckets (daily aligned to local midnight). Account series colours are a
-  fixed, validated palette (dataviz validator, dark surface) assigned by connection order; the
-  7th account onwards folds into "Other".
+  6-hourly or daily buckets (daily aligned to local midnight). Account series colors use each account's saved appearance, with stable defaults and one
+  series per connected account. Deleted accounts' history uses a neutral combined series.
+  See Account appearance below for the shared catalog and persistence contract.
 - **Step 6.** The Overview is built only from existing endpoints. `src/lib/overview.ts` decides
   what needs attention (reconnect > verify > low quota > cooling; switched-off accounts are
   ignored; an exhausted window counts as blocking) and the headline ("Everything's *running*.",
@@ -147,3 +147,35 @@ Later: phone layout, light theme, an **Advanced** tab for inherited features (up
   Overview suggests it until the first request, and the sidebar shows when a newer release
   exists. Docker keeps everything in `/data` and needs `MANAGEMENT_PASSWORD`, because
   first-run setup only accepts localhost.
+
+## Account appearance
+
+Each account drawer has Details and Appearance sections. Appearance edits are a
+local preview until Save appearance succeeds; Cancel, switching sections, or
+closing the drawer discards the preview. Reset to default is also a draft until
+saved. A failed request keeps the preview available to retry.
+
+`PATCH /v8/management/credentials/fields` accepts `appearance` as a complete
+object of preset IDs (`icon`, `accent`, `background`, `foreground`), or `null`
+to remove the override. The credential list returns validated overrides. They
+live in auth-file metadata and follow the existing persistence, reconnect and
+refresh-merge paths. Nested appearance patches, arbitrary colors, unknown IDs,
+and logos for a different provider are rejected before committing metadata.
+
+The shared catalog is `internal/accountappearance/presets.json`, embedded in Go
+and imported by the frontend. `web/src/lib/appearance.ts` resolves defaults,
+provider restrictions, and trusted bundled vectors. Provider defaults preserve
+the original glyph and tile. Default account accents use a stable hash of the
+account ID, so traffic, time range, priority, and removing another account never
+reassign colors. Users may choose the same accent for multiple accounts; names
+and icons continue to identify them. Every offered icon foreground/background
+combination is tested for at least 3:1 contrast, including provider defaults.
+
+AccountIcon and AccountAccent are shared across Accounts, Overview, Routing,
+Quota and Activity. ProviderIcon remains for provider-level choices such as
+Connect account. Account accents color chart segments, legends, activity rows,
+and reset-calendar lanes. Status dots, low-quota warnings, and remaining-quota
+meters retain their status colors. Every connected account now gets its own
+chart series, including the seventh and later accounts. Deleted accounts'
+history is grouped as Removed accounts with a neutral color. This replaces the
+older provider colors and the chart's positional six-account color assignment.

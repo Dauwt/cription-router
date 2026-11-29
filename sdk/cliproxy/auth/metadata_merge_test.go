@@ -557,3 +557,20 @@ func TestMergeExistingAuthMetadataPortalAttributionDeterministic(t *testing.T) {
 		t.Fatalf("expected stale portal to be skipped when target defines oauth_provider, got %#v", reloginTarget.Metadata["portal"])
 	}
 }
+
+func TestMergeRefreshedAuthPreservesConcurrentAccountAppearance(t *testing.T) {
+	base := &Auth{ID: "personal.json", Provider: "claude", Metadata: map[string]any{
+		"access_token": "old", "appearance": map[string]any{"icon": "provider", "accent": "blue", "background": "provider", "foreground": "provider"},
+	}}
+	refreshed := base.Clone()
+	refreshed.Metadata["access_token"] = "refreshed"
+	current := base.Clone()
+	current.Metadata["appearance"] = map[string]any{"icon": "orbit", "accent": "rose", "background": "plum", "foreground": "cream"}
+	merged := MergeRefreshedAuth(base, current, refreshed)
+	if !reflect.DeepEqual(merged.Metadata["appearance"], current.Metadata["appearance"]) {
+		t.Fatalf("concurrent appearance lost: %#v", merged.Metadata["appearance"])
+	}
+	if merged.Metadata["access_token"] != "refreshed" {
+		t.Fatal("refresh token update lost")
+	}
+}

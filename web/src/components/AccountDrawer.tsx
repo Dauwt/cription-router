@@ -11,7 +11,8 @@ import { modelName } from "../lib/models";
 import { mainWindows } from "../lib/quota";
 import { QuotaWindowRow } from "./QuotaWindows";
 import { rankOf } from "../lib/routing";
-import { ProviderIcon } from "./ProviderIcon";
+import { AccountIcon } from "./AccountIdentity";
+import { AccountAppearanceEditor } from "./AccountAppearanceEditor";
 import { Button, cx, Drawer, ErrorText, Input, Modal, Spinner, StatusDot, useToast } from "./ui";
 
 export function AccountDrawer({
@@ -38,7 +39,7 @@ export function AccountDrawer({
       title={
         shown && (
           <>
-            <ProviderIcon provider={shown.provider} size={26} />
+            <AccountIcon account={shown} size={26} />
             <span className="truncate">{accountName(shown, accounts)}</span>
           </>
         )
@@ -50,7 +51,17 @@ export function AccountDrawer({
   );
 }
 
-function DrawerBody({ account, accounts, quota, onClose }: { account: Credential; accounts: Credential[]; quota?: AccountQuota; onClose: () => void }) {
+function DrawerBody(props: { account: Credential; accounts: Credential[]; quota?: AccountQuota; onClose: () => void }) {
+  const [tab, setTab] = useState<"details" | "appearance">("details");
+  return <>
+    <div role="group" aria-label="Account section" className="flex rounded-lg bg-canvas p-1">
+      {(["details", "appearance"] as const).map((value) => <button key={value} type="button" aria-pressed={tab === value} onClick={() => setTab(value)} className={cx("flex-1 rounded-md py-1.5 text-[13px]", tab === value ? "bg-surface-2 text-ink" : "text-muted hover:text-ink")}>{value === "details" ? "Details" : "Appearance"}</button>)}
+    </div>
+    {tab === "appearance" ? <AccountAppearanceEditor account={props.account} accounts={props.accounts} plan={props.quota?.plan} onDone={() => setTab("details")} /> : <AccountDetails {...props} onAppearance={() => setTab("appearance")} />}
+  </>;
+}
+
+function AccountDetails({ account, accounts, quota, onClose, onAppearance }: { account: Credential; accounts: Credential[]; quota?: AccountQuota; onClose: () => void; onAppearance: () => void }) {
   const connect = useConnect();
   // The connect modal is its own dialog; close the drawer first so the two don't compete for focus.
   const reconnect = (target: Credential) => {
@@ -69,6 +80,10 @@ function DrawerBody({ account, accounts, quota, onClose }: { account: Credential
   return (
     <>
       <NicknameField account={account} accounts={accounts} />
+      <button type="button" onClick={onAppearance} className="flex items-center gap-3 rounded-lg bg-surface-2 p-3.5 text-left hover:bg-surface-3">
+        <AccountIcon account={account} size={40} />
+        <span><span className="block text-[11px] text-muted">Account appearance</span><span className="text-[13px]">Customize icon and colors ›</span></span>
+      </button>
 
       {signIn && (
         <div className="rounded-lg bg-danger/10 p-3.5 text-sm">

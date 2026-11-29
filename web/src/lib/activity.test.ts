@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Credential, UsageCounts, UsageHistory } from "./api";
-import { assignSeries, chartValues, niceTicks, OTHER_ID, SERIES_COLORS, summaryRows } from "./activity";
+import { resolveAppearance } from "./appearance";
+import { assignSeries, chartValues, niceTicks, OTHER_ID, summaryRows } from "./activity";
 
 const c = (r: number, f = 0, i = 0, o = 0): UsageCounts => ({ r, f, i, o, c: 0 });
 const cred = (id: string, created: string, nickname?: string): Credential => ({
@@ -27,19 +28,29 @@ describe("assignSeries", () => {
     const creds = [cred("b", "2026-02-01", "Work"), cred("a", "2026-01-01", "Personal")];
     const { series } = assignSeries(history(["b", "a"]), creds);
     expect(series.map((s) => [s.label, s.color])).toEqual([
-      ["Personal", SERIES_COLORS[0]],
-      ["Work", SERIES_COLORS[1]],
+      ["Personal", resolveAppearance(creds[1]!).color],
+      ["Work", resolveAppearance(creds[0]!).color],
     ]);
   });
-  it("folds the seventh account onwards into Other and labels removed accounts", () => {
+  it("keeps more than six connected accounts distinct and groups removed history", () => {
     const ids = ["a", "b", "c", "d", "e", "f", "g", "h"];
     const creds = ids.slice(0, 7).map((id, i) => cred(id, `2026-01-0${i + 1}`));
     const { series, seriesOf } = assignSeries(history(ids), creds);
-    expect(series).toHaveLength(7);
-    expect(series[6]!.id).toBe(OTHER_ID);
-    expect(seriesOf.get("g")).toBe(OTHER_ID);
-    expect(seriesOf.get("h")).toBe(OTHER_ID); // removed account, sorted after known ones
+    expect(series).toHaveLength(8);
+    expect(series[6]!.id).toBe("g");
+    expect(seriesOf.get("g")).toBe("g");
+    expect(seriesOf.get("h")).toBe(OTHER_ID); // only deleted history is aggregated
   });
+});
+
+it("uses the saved accent even when the account has no traffic in another range", () => {
+  const a = { ...cred("a", "2026-01-01"), appearance: { icon: "leaf", accent: "rose", background: "forest", foreground: "cream" } };
+  const b = cred("b", "2026-02-01");
+  const full = assignSeries(history(["a", "b"]), [a, b]);
+  const subset = assignSeries(history(["a"]), [a]);
+  expect(full.series.find((s) => s.id === "a")?.color).toBe("#dd6f98");
+  expect(subset.series[0]?.color).toBe(full.series[0]?.color);
+  expect(summaryRows(history(["a"]), subset.series, subset.seriesOf, "tokens")[0]?.color).toBe("#dd6f98");
 });
 
 describe("chartValues / summaryRows", () => {

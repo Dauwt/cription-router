@@ -9,7 +9,7 @@ import { formatCount, formatUntil } from "../lib/format";
 import { attentionItems, headline, topAccounts, trafficShares, type AttentionItem } from "../lib/overview";
 import { quotaByAccount, useCredentials, useNow, useQuota, useUsageHistory, type UsageRange } from "../lib/queries";
 import { normalizeStrategy, presetFor, presetTitles, type RoutingSettings } from "../lib/routing";
-import { ProviderIcon } from "../components/ProviderIcon";
+import { AccountAccent, AccountIcon } from "../components/AccountIdentity";
 import { AccountStatus } from "../components/AccountStatus";
 import { accountRowHeight, quotaMiniWidth, QuotaMiniBars } from "../components/QuotaWindows";
 import { UpcomingResets } from "../components/ResetCalendar";
@@ -122,9 +122,9 @@ export function AccountsPanel({ accounts, quotas, shares }: { accounts: Credenti
                 className={cx("-mx-2 grid items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-surface-2/60", account.disabled && "opacity-50")}
                 style={{ height: rowHeight, gridTemplateColumns: columns }}
               >
-                <ProviderIcon provider={account.provider} size={32} />
+                <AccountIcon account={account} size={32} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-serif text-[16px]">{accountName(account, accounts)}</span>
+                  <span className="block truncate font-serif text-[16px]"><AccountAccent account={account} />{accountName(account, accounts)}</span>
                   <AccountStatus account={account} quota={quotas.get(account.id)} className="text-[11px]" />
                 </span>
                 <QuotaMiniBars quota={quotas.get(account.id)} barWidth={126} className="shrink-0" />
@@ -163,8 +163,8 @@ function AttentionPanel({ items, now }: { items: AttentionItem[]; now: number })
           {items.map((item) => (
             <li key={`${item.account.id}-${item.kind}`} className="rounded-lg bg-surface-2/60 p-3.5">
               <div className="flex items-center gap-2">
-                <ProviderIcon provider={item.account.provider} size={18} />
-                <span className="font-serif text-[15px]">{item.name}</span>
+                <AccountIcon account={item.account} size={18} />
+                <span className="font-serif text-[15px]"><AccountAccent account={item.account} />{item.name}</span>
                 <StatusDot tone={item.blocking ? "danger" : "warn"} className="ml-auto" />
               </div>
               <p className="mt-1.5 text-[13px] text-ink">{item.title}</p>

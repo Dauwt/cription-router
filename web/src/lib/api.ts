@@ -1,3 +1,4 @@
+import type { AccountAppearance } from "./appearance";
 // Thin client for the router's management API (/v8/management).
 // The management key is kept in sessionStorage: it survives reloads but not closing the tab.
 
@@ -97,6 +98,8 @@ export type Credential = {
   supports_quota?: boolean;
   /** Cription Router display name, stored in the auth file metadata. */
   nickname?: string;
+  /** Curated account identity, saved alongside credentials. */
+  appearance?: AccountAppearance;
   /** Only shown blurred, in the account drawer. */
   email?: string;
   /** Codex: claims from the ChatGPT id_token (plan_type is plus, pro, team…). */

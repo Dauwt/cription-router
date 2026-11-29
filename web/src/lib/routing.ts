@@ -1,3 +1,4 @@
+import type { AccountAppearance } from "./appearance";
 import type { Credential } from "./api";
 import { accountName } from "./accounts";
 import { getProvider } from "./providers";
@@ -30,6 +31,7 @@ export function presetFor(strategy: Strategy): Preset {
 }
 
 export type DraftAccount = {
+  appearance?: AccountAppearance;
   id: string;
   /** Auth file name, used to address the account in the API. */
   file: string;
@@ -87,6 +89,7 @@ export function draftFromServer(settings: RoutingSettings, credentials: Credenti
       file: c.name,
       provider: c.provider,
       label: accountName(c, credentials),
+      appearance: c.appearance,
       rank: priorities.indexOf(c.priority ?? 0) + 1,
       weight: c.weight ?? 1,
       enabled: !c.disabled,

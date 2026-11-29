@@ -3,6 +3,7 @@ import { useBlocker } from "react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, endpoints } from "../lib/api";
 import { readiness } from "../lib/accounts";
+import { getProvider } from "../lib/providers";
 import { queryKeys, quotaByAccount, useCredentials, useQuota, useNow } from "../lib/queries";
 import { boostsFrom, type RulesExplanation } from "../lib/rules";
 import { QuotaRules } from "./RoutingRules";
@@ -25,7 +26,7 @@ import {
   type RoutingSettings,
   type Share,
 } from "../lib/routing";
-import { ProviderIcon } from "../components/ProviderIcon";
+import { AccountAccent, AccountIcon } from "../components/AccountIdentity";
 import { Button, cx, ErrorText, Modal, PageHeader, SectionLabel, Segmented, Skeleton, Slider, StatusDot, Stepper, Surface, Switch, useToast } from "../components/ui";
 
 const presets: Array<{ id: Preset; title: string; hint: string }> = [
@@ -62,7 +63,12 @@ export function RoutingPage() {
 
   // Follow server updates (polling, other tabs) while there are no local edits.
   useEffect(() => {
-    if (original && (!draft || changes === 0)) setDraft(original);
+    if (original) {
+      setDraft((current) => !current || changes === 0 ? original : {
+        ...current,
+        accounts: current.accounts.map((account) => ({ ...account, appearance: original.accounts.find((a) => a.id === account.id)?.appearance })),
+      });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [original]);
 
@@ -435,9 +441,10 @@ function Row({
       <span {...handleProps} aria-hidden className="-mx-3 -my-2.5 cursor-grab px-3 py-2.5 text-[11px] tracking-[-2px] text-dim select-none active:cursor-grabbing" title="Drag to reorder">
         ⋮⋮
       </span>
-      <ProviderIcon provider={account.provider} size={22} />
+      <AccountIcon account={account} size={22} />
       <span className="min-w-0">
-        <span className="block truncate font-serif text-[15px]">{account.label}</span>
+        <span className="block truncate font-serif text-[15px]"><AccountAccent account={account} />{account.label}</span>
+        <span className="block text-[11px] text-muted">{getProvider(account.provider).name}</span>
         {status && status.tone !== "ok" && (
           <span className="flex items-center gap-1.5 text-[11px] text-muted">
             <StatusDot tone={status.tone} />

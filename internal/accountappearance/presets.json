@@ -1,0 +1,37 @@
+{
+  "icons": [
+    {"id": "provider", "name": "Provider default"},
+    {"id": "claude-logo", "name": "Claude", "providers": ["claude"]},
+    {"id": "chatgpt-logo", "name": "ChatGPT", "providers": ["codex"]},
+    {"id": "orbit", "name": "Orbit", "shared": true},
+    {"id": "leaf", "name": "Leaf", "shared": true},
+    {"id": "bolt", "name": "Bolt", "shared": true},
+    {"id": "summit", "name": "Summit", "shared": true}
+  ],
+  "accents": [
+    {"id": "blue", "name": "Blue", "color": "#5b93dc"},
+    {"id": "sage", "name": "Sage", "color": "#7fae5a"},
+    {"id": "lavender", "name": "Lavender", "color": "#a58ae8"},
+    {"id": "teal", "name": "Teal", "color": "#24a594"},
+    {"id": "amber", "name": "Amber", "color": "#c58c3a"},
+    {"id": "rose", "name": "Rose", "color": "#dd6f98"}
+  ],
+  "backgrounds": [
+    {"id": "provider", "name": "Provider default"},
+    {"id": "olive", "name": "Olive", "color": "#30352c"},
+    {"id": "clay", "name": "Clay", "color": "#3a2a22"},
+    {"id": "forest", "name": "Forest", "color": "#24302a"},
+    {"id": "slate", "name": "Slate", "color": "#232e3c"},
+    {"id": "plum", "name": "Plum", "color": "#30283c"},
+    {"id": "charcoal", "name": "Charcoal", "color": "#2a2a2a"}
+  ],
+  "foregrounds": [
+    {"id": "provider", "name": "Provider default"},
+    {"id": "cream", "name": "Cream", "color": "#ecebe4"},
+    {"id": "peach", "name": "Peach", "color": "#e8906f"},
+    {"id": "sage", "name": "Sage", "color": "#cfe0c8"},
+    {"id": "sky", "name": "Sky", "color": "#a8cafa"},
+    {"id": "lilac", "name": "Lilac", "color": "#cfbdf4"},
+    {"id": "pink", "name": "Pink", "color": "#f1b5ca"}
+  ]
+}

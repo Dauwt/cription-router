@@ -11,6 +11,9 @@ RUN pnpm install --frozen-lockfile
 
 COPY web/ ./
 
+# The frontend and Go API share the account appearance preset catalog.
+COPY internal/accountappearance/presets.json /app/internal/accountappearance/presets.json
+
 RUN pnpm test && pnpm build && test -f /app/internal/webui/assets/dist/index.html
 
 FROM golang:1.26-bookworm AS builder

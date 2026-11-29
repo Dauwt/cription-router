@@ -15,6 +15,7 @@ import (
 
 	"github.com/MoeForge/moego/json"
 	"github.com/gin-gonic/gin"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/accountappearance"
 	claudeauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/claude"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
 	xaiauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/xai"
@@ -373,6 +374,19 @@ func (e *authFileFieldPatchError) Error() string {
 }
 
 func applyAuthFileFieldsPatch(targetAuth *coreauth.Auth, req map[string]json.RawMessage, requestRetryPatch authFileRequestRetryPatch) error {
+	// Validate before changing any metadata, including requests that mix appearance
+	// with other fields. Only whole-object replacement can reach persistence.
+	for field, raw := range req {
+		if rootAuthFileField(field) != "appearance" {
+			continue
+		}
+		if field != "appearance" {
+			return &authFileFieldPatchError{message: "appearance does not support nested fields"}
+		}
+		if _, err := accountappearance.Decode(raw, targetAuth.Provider); err != nil {
+			return &authFileFieldPatchError{message: err.Error()}
+		}
+	}
 	coreauth.NormalizeCredentialMetadata(targetAuth.Metadata)
 
 	changed := false
@@ -408,7 +422,9 @@ func applyAuthFileFieldsPatch(targetAuth *coreauth.Auth, req map[string]json.Raw
 			targetAuth.Metadata = make(map[string]any)
 		}
 
-		if fieldPath == coreauth.AttributeWeight {
+		if fieldPath == "appearance" && value == nil {
+			delete(targetAuth.Metadata, "appearance")
+		} else if fieldPath == coreauth.AttributeWeight {
 			if value == nil {
 				delete(targetAuth.Metadata, coreauth.AttributeWeight)
 			} else {

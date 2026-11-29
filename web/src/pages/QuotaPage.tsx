@@ -6,7 +6,7 @@ import { formatSince, parseDate } from "../lib/format";
 import { getProvider } from "../lib/providers";
 import { mainWindows } from "../lib/quota";
 import { quotaByAccount, useCredentials, useNow, useQuota, useRefreshQuota } from "../lib/queries";
-import { ProviderIcon } from "../components/ProviderIcon";
+import { AccountAccent, AccountIcon } from "../components/AccountIdentity";
 import { QuotaWindowRow } from "../components/QuotaWindows";
 import { ResetCalendar } from "../components/ResetCalendar";
 import { Button, cx, ErrorText, PageHeader, Skeleton, Spinner, Surface, useToast } from "../components/ui";
@@ -91,8 +91,8 @@ function QuotaCard({ account, accounts, quota, now }: { account: Credential; acc
   return (
     <Surface className={cx("p-5", account.disabled && "opacity-60")}>
       <div className="mb-4 flex items-center gap-2.5">
-        <ProviderIcon provider={account.provider} size={24} />
-        <span className="truncate font-serif text-[18px]">{accountName(account, accounts)}</span>
+        <AccountIcon account={account} size={24} />
+        <span className="truncate font-serif text-[18px]"><AccountAccent account={account} />{accountName(account, accounts)}</span>
         <span className="ml-auto shrink-0 text-xs text-muted">
           {getProvider(account.provider).name}
           {quota?.plan && ` · ${quota.plan}`}
