@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AccountQuota, QuotaWindow } from "./api";
-import { calendarSpan, laneWindow, mainWindows, remaining, spanDays, tileWindows } from "./quota";
+import { calendarSpan, laneWindow, mainWindows, remaining, spanColumns, spanDays, tileWindows, upcomingSpan } from "./quota";
 
 const H = 3_600_000;
 const win = (over: Partial<QuotaWindow>): QuotaWindow => ({
@@ -84,5 +84,24 @@ describe("laneWindow", () => {
   });
   it("skips windows without a reset time", () => {
     expect(laneWindow(quota([{ ...weekly, resets_at: null }]), "weekly")).toBeUndefined();
+  });
+});
+
+describe("upcoming span and columns", () => {
+  const now = new Date(2026, 10, 29, 14, 30).getTime();
+  it("covers the next 24 hours in 4-hour blocks", () => {
+    const span = upcomingSpan("session", now);
+    const columns = spanColumns(span, now, 4);
+    expect(columns).toHaveLength(6);
+    expect(columns[0]!.label).toBe("now");
+    expect(columns[5]!.end).toBe(span.end);
+  });
+  it("splits the next 7 days at local midnight, clipped to the span", () => {
+    const span = upcomingSpan("weekly", now);
+    const columns = spanColumns(span, now);
+    expect(columns).toHaveLength(8); // partial today, six full days, partial last day
+    expect(columns[0]!.start).toBe(span.start);
+    expect(columns[0]!.today).toBe(true);
+    expect(columns[columns.length - 1]!.end).toBe(span.end);
   });
 });

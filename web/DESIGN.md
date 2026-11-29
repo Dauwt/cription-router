@@ -97,3 +97,9 @@ Later: phone layout, light theme, an **Advanced** tab for inherited features (up
   6-hourly or daily buckets (daily aligned to local midnight). Account series colours are a
   fixed, validated palette (dataviz validator, dark surface) assigned by connection order; the
   7th account onwards folds into "Other".
+- **Step 6.** The Overview is built only from existing endpoints. `src/lib/overview.ts` decides
+  what needs attention (reconnect > verify > low quota > cooling; switched-off accounts are
+  ignored; an exhausted window counts as blocking) and the headline ("Everything's *running*.",
+  "N accounts need *attention*.", "No account can *serve traffic*…"). Upcoming resets reuses the
+  calendar lanes from now forward (next 24 h in 4-hour columns, or next 7 days), tiled edge to
+  edge. Accounts link to `/accounts?account=<id>`, which opens that account's drawer.

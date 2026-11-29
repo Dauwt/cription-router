@@ -103,3 +103,34 @@ export function accountTotals(history: UsageHistory | undefined, authID: string)
   const account = history?.accounts.find((a) => a.auth_id === authID);
   return account ? account.total : null;
 }
+
+// ---- Axis and tooltip text ---------------------------------------------------------------
+
+function bucketDate(history: UsageHistory, index: number): Date {
+  return new Date(history.buckets[index]! * 1000);
+}
+
+/** x-axis label for a bucket, or null when this bucket gets none. */
+export function tickLabel(history: UsageHistory, index: number): string | null {
+  const d = bucketDate(history, index);
+  switch (history.range) {
+    case "24h":
+      return index % 3 === 0 ? d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false }) : null;
+    case "7d":
+      return d.getHours() === 0 ? d.toLocaleDateString(undefined, { weekday: "short", day: "numeric" }) : null;
+    case "30d":
+      return index % 5 === 0 ? d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null;
+    default:
+      return index % 15 === 0 ? d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null;
+  }
+}
+
+/** Full bucket description for tooltips ("Sun 29 Nov · 14:00–15:00"). */
+export function bucketTitle(history: UsageHistory, index: number): string {
+  const start = bucketDate(history, index);
+  const end = new Date(start.getTime() + history.bucket_seconds * 1000);
+  const time = (d: Date) => d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
+  const day = (d: Date) => d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  if (history.bucket_seconds >= 86_400) return day(start);
+  return `${day(start)} · ${time(start)}–${time(end)}`;
+}

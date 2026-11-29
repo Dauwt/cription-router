@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { niceTicks, type SeriesInfo } from "../lib/activity";
 import { cx } from "./ui";
 
-const HEIGHT = 260;
+const DEFAULT_HEIGHT = 260;
 const PAD = { top: 12, right: 8, bottom: 26, left: 52 };
 const SEGMENT_GAP = 2;
 const RADIUS = 4;
@@ -17,6 +17,7 @@ type Props = {
   bucketTitle: (index: number) => string;
   formatValue: (value: number) => string;
   emptyText: string;
+  height?: number;
 };
 
 /** Rounded-top bar path anchored to the baseline (square bottom). */
@@ -25,7 +26,7 @@ function topRoundedRect(x: number, y: number, w: number, h: number, r: number): 
   return `M${x},${y + h}V${y + rr}Q${x},${y} ${x + rr},${y}H${x + w - rr}Q${x + w},${y} ${x + w},${y + rr}V${y + h}Z`;
 }
 
-export function StackedBarChart({ series, values, tickLabel, bucketTitle, formatValue, emptyText }: Props) {
+export function StackedBarChart({ series, values, tickLabel, bucketTitle, formatValue, emptyText, height: HEIGHT = DEFAULT_HEIGHT }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(900);
   const [hover, setHover] = useState<number | null>(null);

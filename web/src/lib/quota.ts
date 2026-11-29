@@ -50,6 +50,40 @@ export function calendarSpan(mode: CalendarMode, offset: number, now: number): S
   return { start: start.getTime(), end: end.getTime() };
 }
 
+/** Overview: from now, the next 24 hours (5-hour mode) or the next 7 days (weekly). */
+export function upcomingSpan(mode: CalendarMode, now: number): Span {
+  return { start: now, end: now + (mode === "session" ? DAY : 7 * DAY) };
+}
+
+export type Column = { start: number; end: number; label: string; sublabel?: string; today: boolean };
+
+/** Background columns for a span: local days, or fixed-hour blocks (e.g. every 4 hours). */
+export function spanColumns(span: Span, now: number, blockHours?: number): Column[] {
+  const columns: Column[] = [];
+  const todayKey = new Date(now).toDateString();
+  if (blockHours) {
+    for (let t = span.start, i = 0; t < span.end && i < 48; t += blockHours * HOUR, i++) {
+      columns.push({ start: t, end: Math.min(span.end, t + blockHours * HOUR), label: i === 0 ? "now" : `+${i * blockHours} h`, today: false });
+    }
+    return columns;
+  }
+  const cursor = new Date(span.start);
+  cursor.setHours(0, 0, 0, 0);
+  while (cursor.getTime() < span.end && columns.length < 31) {
+    const start = cursor.getTime();
+    cursor.setDate(cursor.getDate() + 1);
+    const day = new Date(start);
+    columns.push({
+      start: Math.max(start, span.start),
+      end: Math.min(cursor.getTime(), span.end),
+      label: day.toLocaleDateString(undefined, { weekday: "short" }),
+      sublabel: String(day.getDate()),
+      today: day.toDateString() === todayKey,
+    });
+  }
+  return columns;
+}
+
 /** Day boundaries inside a span (local time), for the axis. */
 export function spanDays(span: Span): Date[] {
   const days: Date[] = [];

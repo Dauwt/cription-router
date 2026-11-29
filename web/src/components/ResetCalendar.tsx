@@ -3,7 +3,7 @@ import type { AccountQuota, Credential, QuotaWindow } from "../lib/api";
 import { accountName } from "../lib/accounts";
 import { formatClock, parseDate } from "../lib/format";
 import { getProvider } from "../lib/providers";
-import { calendarSpan, laneWindow, mainWindows, remaining, spanDays, spanPercent, tileWindows, type CalendarMode, type Span } from "../lib/quota";
+import { calendarSpan, laneWindow, mainWindows, remaining, spanColumns, spanDays, spanPercent, tileWindows, upcomingSpan, type CalendarMode, type Column, type Span } from "../lib/quota";
 import { ProviderIcon } from "./ProviderIcon";
 import { cx, LOW_QUOTA, Segmented, Surface } from "./ui";
 
@@ -37,6 +37,7 @@ export function ResetCalendar({
   const [offset, setOffset] = useState(0);
   const span = calendarSpan(mode, offset, now);
   const days = spanDays(span);
+  const columns = spanColumns(span, now);
   const byId = new Map(accounts.map((a) => [a.id, a]));
   const lanes = quotas.filter((q) => byId.has(q.auth_id));
   const todayKey = new Date(now).toDateString();
@@ -115,10 +116,10 @@ export function ResetCalendar({
               quota={quota}
               mode={mode}
               span={span}
-              days={days}
-              todayKey={todayKey}
+              columns={columns}
               now={now}
               striped={index % 2 === 1}
+              timesOnly={mode === "session"}
             />
           ))}
         </div>
@@ -170,20 +171,26 @@ function Lane({
   quota,
   mode,
   span,
-  days,
-  todayKey,
+  columns,
   now,
   striped,
+  timesOnly = false,
+  headWidth = LANE_HEAD,
+  compact = false,
 }: {
   account: Credential;
   accounts: Credential[];
   quota: AccountQuota;
   mode: CalendarMode;
   span: Span;
-  days: Date[];
-  todayKey: string;
+  /** Background columns (days or hour blocks), positioned by time. */
+  columns: Column[];
   now: number;
   striped: boolean;
+  /** Label upcoming windows with just their opening time (many short windows in view). */
+  timesOnly?: boolean;
+  headWidth?: number;
+  compact?: boolean;
 }) {
   const color = getProvider(account.provider).color;
   const window = laneWindow(quota, mode);
@@ -200,8 +207,8 @@ function Lane({
   const liveNarrow = liveTile ? Math.min(100, spanPercent(liveTile.end, span)) - Math.max(0, spanPercent(liveTile.start, span)) < NARROW_PERCENT : false;
 
   return (
-    <div className={cx("flex min-h-[68px]", striped && "bg-white/[0.012]", account.disabled && "opacity-55")}>
-      <div className="flex shrink-0 flex-col justify-center gap-1.5 px-6 py-3" style={{ width: LANE_HEAD }}>
+    <div className={cx("flex", compact ? "min-h-[56px]" : "min-h-[68px]", striped && "bg-white/[0.012]", account.disabled && "opacity-55")}>
+      <div className={cx("flex shrink-0 flex-col justify-center gap-1.5 py-3", compact ? "px-5" : "px-6")} style={{ width: headWidth }}>
         <div className="flex min-w-0 items-center gap-2">
           <ProviderIcon provider={account.provider} size={20} />
           <span className="truncate font-serif text-[15px]">{accountName(account, accounts)}</span>
@@ -215,12 +222,15 @@ function Lane({
       </div>
 
       <div className="relative flex-1">
-        {/* Day columns: tint only, no lines. */}
-        <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${days.length}, 1fr)` }}>
-          {days.map((day, i) => (
-            <div key={day.getTime()} className={cx(i % 2 === 1 && "bg-white/[0.015]", day.toDateString() === todayKey && "bg-accent/[0.05]")} />
-          ))}
-        </div>
+        {/* Columns: tint only, no lines. */}
+        {columns.map((column, i) => (
+          <div
+            key={column.start}
+            aria-hidden
+            className={cx("absolute inset-y-0", i % 2 === 1 && "bg-white/[0.015]", column.today && "bg-accent/[0.05]")}
+            style={{ left: `${spanPercent(column.start, span)}%`, width: `${spanPercent(column.end, span) - spanPercent(column.start, span)}%` }}
+          />
+        ))}
 
         {tiles.length === 0 && (
           <span className="absolute inset-0 flex items-center pl-4 text-xs text-dim italic">
@@ -245,7 +255,7 @@ function Lane({
           let text = "";
           if (to - from < 2.5) {
             // Too narrow for any text (minutes left in the range); the lane chips show the numbers.
-          } else if (mode === "session") {
+          } else if (timesOnly) {
             // Many short windows: label each with the time it opens, which is when the previous one
             // resets. The day and hour are already on the axis.
             if (tile.state === "live") text = pct;
@@ -253,7 +263,12 @@ function Lane({
           } else if (tile.state === "live") {
             text = liveNarrow ? pct : `${pct} left · resets ${clock(tile.end)}`;
           } else if (tile.state === "next") {
-            text = isFirstNext && liveNarrow ? `current resets ${clock(tile.start)} · next resets ${clock(tile.end)}` : `resets ${clock(tile.end)}`;
+            if (isFirstNext && liveNarrow) {
+              // Short bars (e.g. 5-hour windows in a 24-hour view) only have room for the current reset.
+              text = to - from < 30 ? `current resets ${clock(tile.start)}` : `current resets ${clock(tile.start)} · next resets ${clock(tile.end)}`;
+            } else {
+              text = `resets ${clock(tile.end)}`;
+            }
           }
           return (
             <div
@@ -261,7 +276,7 @@ function Lane({
               title={`${clock(tile.start)} → ${clock(tile.end)}`}
               className={cx(
                 "absolute top-1/2 flex h-8 -translate-y-1/2 items-center overflow-hidden rounded-md text-[11.5px] whitespace-nowrap tabular",
-                mode === "session" ? "justify-center px-1" : "px-2.5",
+                timesOnly ? "justify-center px-1" : "px-2.5",
                 tile.state === "past" && "bg-white/[0.045] text-dim",
               )}
               style={{
@@ -292,5 +307,66 @@ function Lane({
         )}
       </div>
     </div>
+  );
+}
+
+const upcomingModes = [
+  { value: "session" as const, label: "5-hour · next 24 h" },
+  { value: "weekly" as const, label: "Weekly · next 7 days" },
+];
+
+/**
+ * Overview panel: the same lanes as the reset calendar, starting now and looking ahead.
+ * Every lane is tiled edge to edge with consecutive windows.
+ */
+export function UpcomingResets({ quotas, accounts, now }: { quotas: AccountQuota[]; accounts: Credential[]; now: number }) {
+  const [mode, setMode] = useState<CalendarMode>("session");
+  const span = upcomingSpan(mode, now);
+  const columns = mode === "session" ? spanColumns(span, now, 4) : spanColumns(span, now);
+  const byId = new Map(accounts.map((a) => [a.id, a]));
+  const lanes = quotas.filter((q) => byId.has(q.auth_id) && !byId.get(q.auth_id)!.disabled);
+  const head = 200;
+
+  return (
+    <Surface className="overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-3">
+        <h3 className="font-serif text-lg font-normal">Upcoming resets</h3>
+        <Segmented label="Window" options={upcomingModes} value={mode} onChange={setMode} />
+      </div>
+      <div className="overflow-x-auto">
+        <div className="min-w-[640px]">
+          <div className="flex bg-surface-2/60">
+            <div className="shrink-0" style={{ width: head }} />
+            <div className="relative h-8 flex-1">
+              {columns.map((column) => (
+                <span
+                  key={column.start}
+                  className={cx("absolute top-0 flex h-full items-center pl-1.5 text-[10.5px] whitespace-nowrap", column.today ? "text-accent" : "text-dim")}
+                  style={{ left: `${spanPercent(column.start, span)}%` }}
+                >
+                  {column.sublabel ? `${column.label} ${column.sublabel}` : column.label}
+                </span>
+              ))}
+            </div>
+          </div>
+          {lanes.length === 0 && <p className="px-5 py-6 text-sm text-dim">No switched-on account reports quota yet.</p>}
+          {lanes.map((quota, index) => (
+            <Lane
+              key={quota.auth_id}
+              account={byId.get(quota.auth_id)!}
+              accounts={accounts}
+              quota={quota}
+              mode={mode}
+              span={span}
+              columns={columns}
+              now={now}
+              striped={index % 2 === 1}
+              headWidth={head}
+              compact
+            />
+          ))}
+        </div>
+      </div>
+    </Surface>
   );
 }

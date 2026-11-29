@@ -14,7 +14,7 @@ const router = createBrowserRouter(
       element: <Layout />,
       children: [
         { index: true, element: <Navigate to="/overview" replace /> },
-        { path: "overview", element: <OverviewPage /> },
+        { path: "overview", element: <OverviewPage />, handle: { wide: true } },
         { path: "accounts", element: <AccountsPage /> },
         { path: "routing", element: <RoutingPage /> },
         { path: "quota", element: <QuotaPage />, handle: { wide: true } },

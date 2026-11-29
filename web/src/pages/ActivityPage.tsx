@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
-import type { UsageHistory } from "../lib/api";
-import { assignSeries, chartValues, metricValue, summaryRows, type Metric } from "../lib/activity";
+import { assignSeries, bucketTitle, chartValues, metricValue, summaryRows, tickLabel, type Metric } from "../lib/activity";
 import { formatCompact, formatCount } from "../lib/format";
 import { useCredentials, useUsageHistory, type UsageRange } from "../lib/queries";
 import { ProviderIcon } from "../components/ProviderIcon";
@@ -131,31 +130,4 @@ export function ActivityPage() {
       )}
     </>
   );
-}
-
-function bucketDate(history: UsageHistory, index: number): Date {
-  return new Date(history.buckets[index]! * 1000);
-}
-
-function tickLabel(history: UsageHistory, index: number): string | null {
-  const d = bucketDate(history, index);
-  switch (history.range) {
-    case "24h":
-      return index % 3 === 0 ? d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false }) : null;
-    case "7d":
-      return d.getHours() === 0 ? d.toLocaleDateString(undefined, { weekday: "short", day: "numeric" }) : null;
-    case "30d":
-      return index % 5 === 0 ? d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null;
-    default:
-      return index % 15 === 0 ? d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null;
-  }
-}
-
-function bucketTitle(history: UsageHistory, index: number): string {
-  const start = bucketDate(history, index);
-  const end = new Date(start.getTime() + history.bucket_seconds * 1000);
-  const time = (d: Date) => d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
-  const day = (d: Date) => d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
-  if (history.bucket_seconds >= 86_400) return day(start);
-  return `${day(start)} · ${time(start)}–${time(end)}`;
 }

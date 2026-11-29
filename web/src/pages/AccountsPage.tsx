@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, endpoints, type Credential } from "../lib/api";
 import { accountName, groupByProvider, planLabel, readiness } from "../lib/accounts";
@@ -20,7 +20,19 @@ export function AccountsPage() {
   const quota = useQuota();
   const quotas = quotaByAccount(quota.data);
   const accounts = credentials.data?.files ?? [];
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // The open drawer lives in the URL (?account=<id>) so other pages can link straight to an account.
+  const [params, setParams] = useSearchParams();
+  const selectedId = params.get("account");
+  const setSelectedId = (id: string | null) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (id) next.set("account", id);
+        else next.delete("account");
+        return next;
+      },
+      { replace: true },
+    );
   const selected = accounts.find((a) => a.id === selectedId) ?? null;
 
   const setEnabled = useMutation({

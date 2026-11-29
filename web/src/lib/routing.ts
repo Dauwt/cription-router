@@ -17,6 +17,12 @@ export const presetStrategy: Record<Preset, Strategy> = {
   custom: "weighted-round-robin",
 };
 
+export const presetTitles: Record<Preset, string> = {
+  "primary-backup": "Primary + backup",
+  spread: "Spread evenly",
+  custom: "Custom split",
+};
+
 export function presetFor(strategy: Strategy): Preset {
   if (strategy === "fill-first") return "primary-backup";
   if (strategy === "weighted-round-robin") return "custom";
