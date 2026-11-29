@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, endpoints, managementKey, UNAUTHORIZED_EVENT, type SetupStatus } from "./api";
 import { LoginPage } from "../pages/LoginPage";
 import { SetupPage } from "../pages/SetupPage";
-import { CenteredCard } from "../components/ui";
+import { AuthFrame } from "../components/AuthFrame";
 
 type Session = { signOut: () => void };
 const SessionContext = createContext<Session | null>(null);
@@ -45,24 +45,24 @@ export function SessionGate({ children }: { children: ReactNode }) {
     setHasKey(false);
   }, [queryClient]);
 
-  if (setup.isPending) return <CenteredCard title="Connecting to the router…" />;
+  if (setup.isPending) return <AuthFrame title="Connecting to the router…" />;
   if (setup.isError) {
     return (
-      <CenteredCard title="Can't reach the router">
-        <p className="text-sm text-zinc-500">{setup.error.message}</p>
-      </CenteredCard>
+      <AuthFrame title="Can't reach the router">
+        <p className="text-sm text-muted">{setup.error.message}</p>
+      </AuthFrame>
     );
   }
 
   if (setup.data.setup_required) {
     if (!setup.data.local_client) {
       return (
-        <CenteredCard title="Finish setup on the router's machine">
-          <p className="text-sm text-zinc-500">
+        <AuthFrame title="Finish setup on the router's machine">
+          <p className="text-sm text-muted">
             No management password is set yet. For safety, the first password can only be created from the
             computer running Cription Router. Open <code>http://localhost:&lt;port&gt;/ui/</code> there.
           </p>
-        </CenteredCard>
+        </AuthFrame>
       );
     }
     return (

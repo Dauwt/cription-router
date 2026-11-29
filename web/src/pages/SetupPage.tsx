@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api, endpoints, type SetupStatus } from "../lib/api";
-import { Button, CenteredCard, ErrorText, Input } from "../components/ui";
+import { Button, ErrorText, Input } from "../components/ui";
+import { AuthFrame } from "../components/AuthFrame";
 
 /** First run: no management password exists yet, so the user creates one here (localhost only). */
 export function SetupPage({ onDone }: { onDone: (password: string) => void }) {
@@ -20,8 +21,8 @@ export function SetupPage({ onDone }: { onDone: (password: string) => void }) {
   };
 
   return (
-    <CenteredCard title="Welcome to Cription Router">
-      <p className="text-sm text-zinc-500">
+    <AuthFrame title={<>Welcome to <i>Cription</i></>}>
+      <p className="text-sm text-muted">
         Create a management password. You'll use it to open this dashboard; it's stored hashed in{" "}
         <code>config.yaml</code>.
       </p>
@@ -51,6 +52,6 @@ export function SetupPage({ onDone }: { onDone: (password: string) => void }) {
           {create.isPending ? "Saving…" : "Create password"}
         </Button>
       </form>
-    </CenteredCard>
+    </AuthFrame>
   );
 }

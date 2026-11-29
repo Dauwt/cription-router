@@ -11,7 +11,12 @@ The inherited CLIProxyAPI panel is still served at `/management.html`.
 - React 19, TypeScript, Vite
 - React Router for client routes (served under the `/ui` basename)
 - TanStack Query for API data, polling and mutations
-- Tailwind CSS v4
+- Tailwind CSS v4 with the design tokens in `src/index.css`
+- Radix Dialog for the drawer and modal (focus handling, Escape, accessibility)
+- Source Serif 4 and Inter, self-hosted through Fontsource
+- Vitest and Testing Library
+
+The visual design and the build plan are in [DESIGN.md](DESIGN.md).
 
 ## Develop
 
@@ -28,6 +33,7 @@ The dev server proxies `/v8` and `/v0` to the router.
 ## Build
 
 ```sh
+pnpm test                        # unit tests (Vitest)
 pnpm build                       # type-checks, then writes ../internal/webui/assets/dist
 cd .. && go build ./cmd/server   # embeds the build
 ```
@@ -47,8 +53,18 @@ to build it. The router itself works the same either way.
 
 ```
 src/
+  index.css           design tokens (colours, fonts, radii, motion) and base styles
   lib/api.ts          fetch wrapper, endpoint paths and response types
+  lib/queries.ts      shared TanStack Query hooks
   lib/session.tsx     setup → sign-in → app gate
-  components/         layout and shared UI primitives
-  pages/              one file per section (Accounts, Quota, Routing, Settings)
+  lib/format.ts       durations, reset times, counts
+  lib/accounts.ts     account naming (never shows emails), readiness, grouping
+  lib/providers.ts    provider names, featured list, icons
+  components/ui/      primitives: buttons, switch, segmented, stepper, slider, meters, drawer, modal, toasts
+  components/         layout, logo, provider icon
+  pages/              one file per section
 ```
+
+Design rules worth knowing before adding UI: no borders (surfaces are separated by background
+tint), serif for headings, account names and big numbers, and an account's email is never shown
+except blurred in its details drawer.

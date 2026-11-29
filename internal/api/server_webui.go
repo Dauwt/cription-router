@@ -6,8 +6,10 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/buildinfo"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/webui"
 	log "github.com/sirupsen/logrus"
@@ -162,4 +164,22 @@ func (s *Server) postManagementSetup(c *gin.Context) {
 	log.Info("management password configured through first-run setup")
 
 	c.JSON(http.StatusOK, s.managementSetupState(c))
+}
+
+// getServerInfo reports build and runtime details shown in the UI sidebar.
+// It is registered inside the authenticated /v8/management group.
+func (s *Server) getServerInfo(c *gin.Context) {
+	cfg := s.getConfig()
+	port := 0
+	if cfg != nil {
+		port = cfg.Port
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"version":        buildinfo.Version,
+		"commit":         buildinfo.Commit,
+		"build_date":     buildinfo.BuildDate,
+		"port":           port,
+		"started_at":     s.startedAt.UTC().Format(time.RFC3339),
+		"uptime_seconds": int64(time.Since(s.startedAt).Seconds()),
+	})
 }

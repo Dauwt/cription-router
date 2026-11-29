@@ -1,22 +1,33 @@
-import { Card, PageHeader } from "../components/ui";
+import type { ReactNode } from "react";
+import { PageHeader, Surface } from "../components/ui";
 
-/** Sections that are planned but not built yet. Each says what it will do so the nav is honest. */
-export function PlaceholderPage({ title, description, planned }: { title: string; description: string; planned: string[] }) {
+/** A section that's planned but not built yet. It says what's coming so the navigation stays honest. */
+export function PlaceholderPage({
+  title,
+  description,
+  planned,
+  footer,
+}: {
+  title: string;
+  description: string;
+  planned: string[];
+  footer?: ReactNode;
+}) {
   return (
     <>
       <PageHeader title={title} description={description} />
-      <Card className="p-6">
-        <p className="text-sm font-medium">Coming next</p>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-zinc-500">
+      <Surface className="p-6">
+        <p className="font-serif text-lg">Coming soon</p>
+        <ul className="mt-3 space-y-1.5 text-sm text-muted">
           {planned.map((item) => (
-            <li key={item}>{item}</li>
+            <li key={item} className="flex gap-2.5">
+              <span aria-hidden className="mt-2 size-1 shrink-0 rounded-full bg-dim" />
+              {item}
+            </li>
           ))}
         </ul>
-        <p className="mt-4 text-sm text-zinc-500">
-          Until then, the inherited panel at <a className="text-indigo-600 underline" href="/management.html">/management.html</a>{" "}
-          still has every setting.
-        </p>
-      </Card>
+      </Surface>
+      {footer && <div className="mt-6 text-xs text-dim">{footer}</div>}
     </>
   );
 }

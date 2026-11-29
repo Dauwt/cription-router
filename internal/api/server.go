@@ -109,6 +109,8 @@ type Server struct {
 	setupMu sync.Mutex
 	// webUI serves the embedded Cription Router management UI under /ui/.
 	webUI *webui.Site
+	// startedAt records when the server was constructed, for the UI's uptime display.
+	startedAt time.Time
 
 	// envManagementSecret indicates whether MANAGEMENT_PASSWORD is configured.
 	envManagementSecret bool
@@ -179,6 +181,7 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 		cfg:                          cfg,
 		accessManager:                accessManager,
 		configFilePath:               configFilePath,
+		startedAt:                    time.Now(),
 		currentPath:                  wd,
 		envManagementSecret:          envManagementSecret,
 		wsRoutes:                     make(map[string]struct{}),

@@ -1,55 +1,91 @@
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Outlet, useLocation } from "react-router";
+import { formatDuration } from "../lib/format";
+import { needsAttention, useCredentials, useServerInfo } from "../lib/queries";
 import { useSession } from "../lib/session";
-import { Button, cx } from "./ui";
+import { Logo } from "./Logo";
+import { cx } from "./ui";
 
-// Navigation follows the main workflow: connect accounts → check quota → choose routing.
+// Navigation follows the main workflow: overview → accounts → routing → quota → activity.
 const nav = [
-  { to: "/accounts", label: "Accounts" },
-  { to: "/quota", label: "Quota" },
+  { to: "/overview", label: "Overview" },
+  { to: "/accounts", label: "Accounts", badge: "attention" as const },
   { to: "/routing", label: "Routing" },
+  { to: "/quota", label: "Quota" },
+  { to: "/activity", label: "Activity" },
   { to: "/settings", label: "Settings" },
 ];
 
 export function Layout() {
-  const { signOut } = useSession();
+  const location = useLocation();
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
-      <aside className="border-b border-zinc-200 bg-white md:w-56 md:border-r md:border-b-0 dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex items-center justify-between gap-2 p-4 md:block">
-          <div className="flex items-center gap-2 font-semibold">
-            <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="size-6" />
-            Cription Router
-          </div>
-          <nav className="flex gap-1 md:mt-6 md:flex-col" aria-label="Main">
-            {nav.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={({ isActive }) =>
-                  cx(
-                    "rounded-lg px-3 py-2 text-sm font-medium",
-                    isActive
-                      ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300"
-                      : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800",
-                  )
-                }
-              >
-                {item.label}
-              </NavLink>
-            ))}
-          </nav>
-        </div>
-        <div className="hidden p-4 md:block">
-          <Button variant="ghost" className="w-full justify-start" onClick={signOut}>
-            Sign out
-          </Button>
-        </div>
-      </aside>
-      <main className="flex-1 p-6 md:p-10">
-        <div className="mx-auto max-w-5xl">
+    <div className="grid min-h-screen grid-cols-[220px_1fr]">
+      <Sidebar />
+      <main className="min-w-0 px-12 py-10">
+        {/* Keyed on the path so each page fades in briefly on navigation. */}
+        <div key={location.pathname} className="mx-auto max-w-[1080px] animate-fade-in">
           <Outlet />
         </div>
       </main>
+    </div>
+  );
+}
+
+function Sidebar() {
+  const { signOut } = useSession();
+  const credentials = useCredentials();
+  const attention = credentials.data?.files.filter(needsAttention).length ?? 0;
+
+  return (
+    <aside className="sticky top-0 flex h-screen flex-col px-3 py-5">
+      <div className="mb-7 flex items-center gap-2.5 px-2.5 font-serif text-[17px]">
+        <Logo size={24} />
+        Cription
+      </div>
+      <nav aria-label="Main" className="flex flex-col gap-0.5">
+        {nav.map((item) => (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            className={({ isActive }) =>
+              cx(
+                "flex items-center justify-between rounded-lg px-3 py-2 font-serif text-[16px] transition-colors duration-150",
+                isActive ? "bg-surface-1 text-ink" : "text-muted hover:bg-surface-1/60 hover:text-ink",
+              )
+            }
+          >
+            {item.label}
+            {item.badge === "attention" && attention > 0 && (
+              <span
+                className="min-w-[18px] animate-fade-in rounded-full bg-accent px-1.5 text-center font-sans text-[10px] leading-[16px] font-semibold text-on-accent"
+                aria-label={`${attention} need attention`}
+              >
+                {attention}
+              </span>
+            )}
+          </NavLink>
+        ))}
+      </nav>
+      <div className="mt-auto space-y-3 px-3">
+        <ServerFooter />
+        <button type="button" onClick={signOut} className="text-xs text-dim transition-colors hover:text-ink">
+          Sign out
+        </button>
+      </div>
+    </aside>
+  );
+}
+
+function ServerFooter() {
+  const info = useServerInfo();
+  if (!info.data) return null;
+  const { version, port, started_at } = info.data;
+  const started = new Date(started_at);
+  return (
+    <div className="text-[11px] leading-relaxed text-dim">
+      <div>
+        Router {version === "dev" ? "dev build" : version} · :{port}
+      </div>
+      <div title={`Started ${started.toLocaleString()}`}>Up {formatDuration(Date.now() - started.getTime())}</div>
     </div>
   );
 }

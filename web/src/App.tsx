@@ -9,21 +9,24 @@ const router = createBrowserRouter(
       path: "/",
       element: <Layout />,
       children: [
-        { index: true, element: <Navigate to="/accounts" replace /> },
-        { path: "accounts", element: <AccountsPage /> },
+        { index: true, element: <Navigate to="/overview" replace /> },
         {
-          path: "quota",
+          path: "overview",
           element: (
             <PlaceholderPage
-              title="Quota"
-              description="How much each account has left and when it resets."
+              title="Overview"
+              description="Is everything OK, and what happens next?"
               planned={[
-                "Per-account quota windows and reset times",
-                "A clear marker when a provider hasn't reported quota",
+                "Health headline across all accounts",
+                "Top accounts with quota left and share of traffic",
+                "Needs attention, with a direct action for each",
+                "Upcoming resets, tiled per account",
+                "Traffic by account",
               ]}
             />
           ),
         },
+        { path: "accounts", element: <AccountsPage /> },
         {
           path: "routing",
           element: (
@@ -31,11 +34,31 @@ const router = createBrowserRouter(
               title="Routing"
               description="Choose how your subscriptions share traffic."
               planned={[
-                "Account priority and fallback order",
-                "Load balancing strategy and per-account weights",
-                "Quota reset rules",
-                "A preview of which account the next request would use, and why",
+                "Presets: Primary + backup, Spread evenly, Custom split",
+                "Priority tiers and per-account weights in one pooled table",
+                "Keep conversations on one account",
+                "Quota rules written as sentences",
               ]}
+            />
+          ),
+        },
+        {
+          path: "quota",
+          element: (
+            <PlaceholderPage
+              title="Quota"
+              description="Every account's limits and when they reset."
+              planned={["Reset calendar in 5-hour and weekly modes", "Both windows per account with exact reset times", "Refresh all"]}
+            />
+          ),
+        },
+        {
+          path: "activity",
+          element: (
+            <PlaceholderPage
+              title="Activity"
+              description="Requests and tokens per account."
+              planned={["Requests or tokens over 24 h, 7 d, 30 d and 90 d", "Per-account summary", "History that survives restarts"]}
             />
           ),
         },
@@ -45,11 +68,16 @@ const router = createBrowserRouter(
             <PlaceholderPage
               title="Settings"
               description="Running the router."
-              planned={["Client API keys for the router", "Logging and request retry", "Management password"]}
+              planned={["Client API keys for the router", "Management password and remote access", "Proxy, retries and logging"]}
+              footer={
+                <a href="/management.html" className="underline decoration-dim underline-offset-2 hover:text-muted">
+                  Open the legacy panel
+                </a>
+              }
             />
           ),
         },
-        { path: "*", element: <Navigate to="/accounts" replace /> },
+        { path: "*", element: <Navigate to="/overview" replace /> },
       ],
     },
   ],

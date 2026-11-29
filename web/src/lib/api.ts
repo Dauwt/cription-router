@@ -90,6 +90,9 @@ export type Credential = {
   priority?: number;
   next_retry_after?: string;
   last_refresh?: string;
+  created_at?: string;
+  updated_at?: string;
+  weight?: number;
   success?: number;
   failed?: number;
   supports_quota?: boolean;
@@ -97,9 +100,19 @@ export type Credential = {
 
 export type CredentialList = { observed_at: string; files: Credential[] };
 
+export type ServerInfo = {
+  version: string;
+  commit: string;
+  build_date: string;
+  port: number;
+  started_at: string;
+  uptime_seconds: number;
+};
+
 export const endpoints = {
   setup: "/v8/management/setup",
   serverID: "/v8/management/server/server-id",
+  serverInfo: "/v8/management/server/info",
   credentials: "/v8/management/credentials",
   credentialStatus: "/v8/management/credentials/status",
 } as const;

@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { api, ApiError, endpoints } from "../lib/api";
-import { Button, CenteredCard, ErrorText, Input } from "../components/ui";
+import { Button, ErrorText, Input } from "../components/ui";
+import { AuthFrame } from "../components/AuthFrame";
 
 export function LoginPage({ onSignIn }: { onSignIn: (key: string) => void }) {
   const [key, setKey] = useState("");
@@ -17,7 +18,7 @@ export function LoginPage({ onSignIn }: { onSignIn: (key: string) => void }) {
   };
 
   return (
-    <CenteredCard title="Sign in to Cription Router">
+    <AuthFrame title="Sign in">
       <form onSubmit={submit} className="space-y-3">
         <Input
           type="password"
@@ -33,7 +34,7 @@ export function LoginPage({ onSignIn }: { onSignIn: (key: string) => void }) {
           {verify.isPending ? "Checking…" : "Sign in"}
         </Button>
       </form>
-    </CenteredCard>
+    </AuthFrame>
   );
 }
 

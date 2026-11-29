@@ -88,6 +88,17 @@ func TestManagementFirstRunSetup(t *testing.T) {
 	if resp := doWebUIRequest(t, s, http.MethodGet, "/v8/management/server/server-id", "", local, "", "wrong-password"); resp.Code != http.StatusUnauthorized {
 		t.Fatalf("management API with wrong password: %d", resp.Code)
 	}
+	resp = doWebUIRequest(t, s, http.MethodGet, "/v8/management/server/info", "", local, "", "correct-horse")
+	var info struct {
+		Version   string `json:"version"`
+		StartedAt string `json:"started_at"`
+	}
+	if resp.Code != http.StatusOK || json.Unmarshal(resp.Body.Bytes(), &info) != nil || info.Version == "" || info.StartedAt == "" {
+		t.Fatalf("server info: %d %s", resp.Code, resp.Body)
+	}
+	if resp := doWebUIRequest(t, s, http.MethodGet, "/v8/management/server/info", "", local, "", ""); resp.Code != http.StatusUnauthorized {
+		t.Fatalf("server info must require the management key, got %d", resp.Code)
+	}
 	if resp := doWebUIRequest(t, s, http.MethodPost, managementSetupPath, `{"password":"another-pass"}`, local, "", ""); resp.Code != http.StatusConflict {
 		t.Fatalf("second setup should conflict, got %d", resp.Code)
 	}
