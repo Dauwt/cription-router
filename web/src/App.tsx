@@ -1,11 +1,11 @@
 import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
 import { Layout } from "./components/Layout";
 import { AccountsPage } from "./pages/AccountsPage";
-import { PlaceholderPage } from "./pages/Placeholder";
 import { OverviewPage } from "./pages/OverviewPage";
 import { RoutingPage } from "./pages/RoutingPage";
 import { QuotaPage } from "./pages/QuotaPage";
 import { ActivityPage } from "./pages/ActivityPage";
+import { SettingsPage } from "./pages/SettingsPage";
 
 const router = createBrowserRouter(
   [
@@ -19,21 +19,7 @@ const router = createBrowserRouter(
         { path: "routing", element: <RoutingPage /> },
         { path: "quota", element: <QuotaPage />, handle: { wide: true } },
         { path: "activity", element: <ActivityPage />, handle: { wide: true } },
-        {
-          path: "settings",
-          element: (
-            <PlaceholderPage
-              title="Settings"
-              description="Running the router."
-              planned={["Client API keys for the router", "Management password and remote access", "Proxy, retries and logging"]}
-              footer={
-                <a href="/management.html" className="underline decoration-dim underline-offset-2 hover:text-muted">
-                  Open the legacy panel
-                </a>
-              }
-            />
-          ),
-        },
+        { path: "settings", element: <SettingsPage /> },
         { path: "*", element: <Navigate to="/overview" replace /> },
       ],
     },

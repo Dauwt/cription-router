@@ -135,6 +135,8 @@ export const endpoints = {
   quota: "/v8/management/quota",
   quotaRefresh: "/v8/management/quota/refresh",
   usageHistory: "/v8/management/usage/history",
+  settings: "/v8/management/settings",
+  settingsPassword: "/v8/management/settings/password",
 } as const;
 
 export type OAuthStart = {
@@ -190,4 +192,27 @@ export type UsageHistory = {
   accounts: Array<{ auth_id: string; buckets: UsageCounts[]; total: UsageCounts }>;
   /** False when the router has no key-value store and history won't survive a restart. */
   persisted: boolean;
+};
+
+export type RouterSettings = {
+  api_keys: string[];
+  allow_remote: boolean;
+  proxy_url: string;
+  request_retry: number;
+  max_retry_credentials: number;
+  max_retry_interval: number;
+  debug: boolean;
+  logging_to_file: boolean;
+  logs_max_total_size_mb: number;
+  request_log: boolean;
+};
+
+export type SettingsResponse = {
+  settings: RouterSettings;
+  /** MANAGEMENT_PASSWORD is set where the router was started. */
+  env_password: boolean;
+  /** MANAGEMENT_PASSWORD forces remote management on. */
+  remote_forced: boolean;
+  /** A password hash is stored in config.yaml (so it can be changed here). */
+  password_in_file: boolean;
 };

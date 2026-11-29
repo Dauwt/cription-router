@@ -103,3 +103,9 @@ Later: phone layout, light theme, an **Advanced** tab for inherited features (up
   "N accounts need *attention*.", "No account can *serve traffic*…"). Upcoming resets reuses the
   calendar lanes from now forward (next 24 h in 4-hour columns, or next 7 days), tiled edge to
   edge. Accounts link to `/accounts?account=<id>`, which opens that account's drawer.
+- **Step 7.** `GET/PATCH /v8/management/settings` reads and saves client API keys, remote
+  access, proxy, retries and logging in one validated write (legacy per-field endpoints are
+  untouched). `POST /v8/management/settings/password` changes the stored management password and
+  requires the current one. `MANAGEMENT_PASSWORD` forces remote management on and can't be changed
+  from the UI; the page explains both. With no client keys the router accepts unauthenticated
+  requests, so the page warns until a key exists. Switches save instantly; fields show Save when changed.

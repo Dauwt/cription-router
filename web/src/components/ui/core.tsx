@@ -40,7 +40,9 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
     <input
       {...props}
       className={cx(
-        "w-full rounded-md bg-surface-2 px-3 py-2 text-sm text-ink placeholder:text-dim",
+        // Full width unless the caller sets its own width.
+        !/(^|\s)w-/.test(className ?? "") && "w-full",
+        "rounded-md bg-surface-2 px-3 py-2 text-sm text-ink placeholder:text-dim",
         "transition-colors focus:bg-surface-3 focus:outline-none focus-visible:outline-2 focus-visible:outline-accent/60",
         className,
       )}
