@@ -69,3 +69,8 @@ docker-compose.override.yml
 
 # Local LLM Wiki vault
 .llm-wiki
+
+# Cription Router web UI (build output is embedded by internal/webui)
+web/node_modules/
+web/*.tsbuildinfo
+internal/webui/assets/dist/

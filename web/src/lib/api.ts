@@ -1,0 +1,105 @@
+// Thin client for the router's management API (/v8/management).
+// The management key is kept in sessionStorage: it survives reloads but not closing the tab.
+
+const KEY_STORAGE = "cription.managementKey";
+export const UNAUTHORIZED_EVENT = "cription:unauthorized";
+
+export const managementKey = {
+  get: () => sessionStorage.getItem(KEY_STORAGE),
+  set: (key: string) => sessionStorage.setItem(KEY_STORAGE, key),
+  clear: () => sessionStorage.removeItem(KEY_STORAGE),
+};
+
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+type RequestOptions = {
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  body?: unknown;
+  /** Override the stored key, e.g. to verify a key before saving it. */
+  key?: string;
+  /** Skip the Authorization header entirely (public endpoints such as setup). */
+  anonymous?: boolean;
+};
+
+export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  const key = options.key ?? managementKey.get();
+  if (!options.anonymous && key) headers.Authorization = `Bearer ${key}`;
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+
+  const response = await fetch(path, {
+    method: options.method ?? "GET",
+    headers,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  });
+
+  const text = await response.text();
+  const data: unknown = text ? safeJSON(text) : undefined;
+  if (!response.ok) {
+    if (response.status === 401 && !options.anonymous && options.key === undefined) {
+      managementKey.clear();
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
+    const serverMessage =
+      data && typeof data === "object" && "error" in data && typeof data.error === "string" ? data.error : "";
+    const message = serverMessage || `${response.status} ${response.statusText}`;
+    throw new ApiError(response.status, message);
+  }
+  return data as T;
+}
+
+function safeJSON(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+// ---- Endpoint types ---------------------------------------------------------
+
+export type SetupStatus = {
+  setup_required: boolean;
+  management_enabled: boolean;
+  local_client: boolean;
+  remote_allowed: boolean;
+};
+
+/** One connected account, as returned by GET /v8/management/credentials. */
+export type Credential = {
+  id: string;
+  auth_index?: string;
+  name: string;
+  provider: string;
+  label?: string;
+  email?: string;
+  account?: string;
+  account_type?: string;
+  note?: string;
+  status?: string;
+  status_message?: string;
+  disabled: boolean;
+  unavailable: boolean;
+  runtime_only?: boolean;
+  priority?: number;
+  next_retry_after?: string;
+  last_refresh?: string;
+  success?: number;
+  failed?: number;
+  supports_quota?: boolean;
+};
+
+export type CredentialList = { observed_at: string; files: Credential[] };
+
+export const endpoints = {
+  setup: "/v8/management/setup",
+  serverID: "/v8/management/server/server-id",
+  credentials: "/v8/management/credentials",
+  credentialStatus: "/v8/management/credentials/status",
+} as const;

@@ -1,0 +1,63 @@
+# Cription Router UI: design decisions and build plan
+
+Agreed with the project owner through three rounds of review (2026-11-28/29).
+Mockups of record: round 2 (Overview, Accounts, Routing) and round 3 (resets,
+Quota calendar, drawer, connect flow, Activity).
+
+## Design system
+
+| Topic | Decision |
+|---|---|
+| Theme | Dark only for now, built on colour tokens so a light theme can follow |
+| Palette | **Olive slate**. `bg #161814`, `surface-1 #1e211c`, `surface-2 #272b24`, `surface-3 #30352c`, `text #ecebe4`, `muted #a3a69a`, `dim #6f7368` |
+| Accent | **Terracotta `#dc6446`** (from the logo) for primary actions, switches and selected states |
+| Status | ok = sage `#a3b18a`, warning = `#d6a24a`, error = terracotta. Chart series: sage, slate `#8a9bb1`, sand `#d6b98a`, then muted olives |
+| Shape | No borders. Surfaces are separated by background tint only. Soft radius (8–12 px). Dashed outlines only for drop targets |
+| Type | Serif (**Source Serif 4**) for headings, account names and large numbers; italic serif allowed in headlines. **Inter** for everything else. Both self-hosted (OFL) so the UI works offline |
+| Logo | Olive colourway (`public/logo.svg`): navy → `#30352c`, white → cream `#ecebe4`, terracotta unchanged. Built without a full-square base so there's no light rim on the rounded edge. Same file is the favicon |
+| Motion | Subtle and purposeful only: drawer slide (~180 ms), bars easing to new values, numbers counting on change, short page fade, draft bar rising in. Nothing loops or pulses. Respect `prefers-reduced-motion` |
+| Screens | Desktop first. Phone layout comes later |
+| Language | English only for now |
+
+## Information architecture
+
+Left sidebar (logo, nav, attention badge on Accounts; footer with router version, port, uptime):
+
+1. **Overview** (landing): serif health headline; Accounts (top few + "View all") with quota bar and 24 h traffic share; Needs attention with direct actions; Upcoming resets (compact calendar, 5-hour / weekly toggle); Traffic by account chart.
+   *Upcoming resets*: every lane is tiled edge to edge with consecutive windows (current, then each following window) all the way to the end of the range. No empty track after the next window.
+2. **Accounts**: grouped by provider. Rows: provider icon, nickname, status, plan, two quota bars (5 h and weekly), on/off switch. Click opens the **details drawer**.
+3. **Routing**: preset cards on top (Primary + backup = `fill-first`, Spread evenly = `round-robin`, Custom split = `weighted-round-robin`), then one pooled table with priority tiers as subheadings, drag + stepper for priority, weight slider (shown only for Custom split), share per model family, a plain-language summary line, session-stickiness toggle, and sentence-style quota rules. Edits collect in a draft bar (Discard / Apply).
+4. **Quota**: Refresh all; reset calendar (5-hour mode = 3 days, weekly mode = 2 weeks, prev/today/next), one lane per account, one bar per window, tiled edge to edge; then a card per account with both bars, relative and exact reset times, and extra limits folded away.
+5. **Activity**: requests or tokens, 24 h / 7 d / 30 d / 90 d, stacked by account, plus a per-account summary table. History survives restarts.
+6. **Settings**: one page with sections. Router access (client API keys), Management (change password, allow remote), Network (proxy URL), Requests (retries), Logging, and a discreet link to the legacy panel.
+
+## Interaction rules
+
+- **Privacy**: account emails are blurred by default with a light, subtle blur (about 2 px). Clicking reveals; closing the drawer re-blurs. Nicknames and provider icons identify accounts everywhere else.
+- **Nicknames**: auto-assigned on connect ("Claude 3"), editable immediately in the connect modal and later in the drawer.
+- **Connect**: centred modal. Featured: Claude Code, Codex, xAI, Antigravity; "Show more" for the rest. Sign-in opens in a new tab and the modal closes once the account appears. Callback-URL paste fallback for remote setups.
+- **Drawer**: rename, blurred email, plan, status, routing summary, 24 h success/failure, last error, expandable full model list, Reconnect, Refresh quota, Remove (confirmed).
+- **Off vs remove**: the switch stops traffic; removal is a separate confirmed action.
+- **Routing scope**: one pool across providers. A request goes to the highest-priority account that can serve its model.
+- **Quota rules**: global or per-account targets ("any account", "any account of provider", one account). Each rule states whether it *ignores priority* or applies *within its tier*. The UI shows whether a rule is active right now and why.
+- **Missing data** is shown as missing ("Provider hasn't reported quota"), never estimated.
+- **Saving**: routing edits go through Apply. Simple toggles and renames save instantly.
+
+## Build plan
+
+Each step ends with Go tests for new endpoints, Vitest tests for frontend logic, `pnpm build` + type-check, a manual pass against a real router, and one commit on the `webui` branch.
+
+Reconnect signs in again into the same account (keeps nickname, priority and weight).
+
+0. **Done**: embedded UI at `/ui/`, first-run password setup, sign-in, basic Accounts list.
+1. **Design system and shell**: tokens, self-hosted fonts, logo and favicon, provider icon set, primitives (button, switch, segmented control, bar, drawer, modal, toast, slider, stepper, skeleton), motion tokens, sidebar with badge and footer, restyled setup/sign-in, Vitest. Backend: small `server/info` endpoint (version, port, uptime) if none exists.
+2. **Accounts, complete**: first-run "connect your first account" screen, nickname field with auto-naming, plan display, blurred email, connect modal (start OAuth, poll status, callback paste, cancel), drawer (models, reconnect via OAuth with a target account, remove), per-account 24 h counts.
+3. **Routing**: presets ↔ `routing.strategy`, priority and weight via credential fields, `routing.session-affinity` toggle, per-model-family share calculation, summary line, draft + Apply. Backend: one endpoint that applies strategy and all per-account priority/weight changes together, so a draft is never half-applied.
+4. **Quota**: backend endpoint that fetches and normalises each provider's quota into windows (`label`, `used_percent`, `resets_at`, `window_seconds`, `observed_at`), replacing the old panel's browser-side parsing. Includes caching and rate limits. Then the Quota page (calendar + cards) and the two bars on Accounts.
+5. **Activity**: backend usage history in the built-in bbolt store (hourly buckets per account: requests, tokens in/out, errors; 90-day retention) plus a query endpoint. Then the Activity page.
+6. **Overview**: assembled from steps 2–5. Needs-attention rules: needs reconnect, cooling down, low quota (< 10 %).
+7. **Settings**: sections above. Backend: change-password endpoint.
+8. **Quota rules**: config schema, selector integration in `sdk/cliproxy/auth` (share multiplier, priority precedence), an "explain" endpoint (which rules are active and why), sentence builder UI.
+9. **Release plumbing**: build the UI in `Dockerfile` and the release workflow so shipped binaries include it.
+
+Later: phone layout, light theme, an **Advanced** tab for inherited features (upstream API keys, plugins, model aliases, config editor), which until then remain in the legacy panel.
