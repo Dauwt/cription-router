@@ -2,7 +2,9 @@ package usagehistory
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -96,5 +98,19 @@ func TestHistoryFallsBackToMemory(t *testing.T) {
 	}
 	if _, err := rec.Query(ctx, now, now, time.Hour, nil); err == nil {
 		t.Fatal("empty range must be rejected")
+	}
+}
+
+func TestQueryWithoutAccountsReturnsEmptyList(t *testing.T) {
+	r, db := boltRecorder(t, filepath.Join(t.TempDir(), "kv.db"))
+	defer db.Close()
+	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	result, err := r.Query(context.Background(), from, from.Add(24*time.Hour), time.Hour, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(result)
+	if !strings.Contains(string(raw), `"accounts":[]`) {
+		t.Fatalf("accounts must encode as [], got %s", raw)
 	}
 }

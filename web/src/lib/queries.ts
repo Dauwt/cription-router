@@ -73,9 +73,18 @@ export type UsageRange = UsageHistory["range"];
 export function useUsageHistory(range: UsageRange) {
   return useQuery({
     queryKey: ["usage-history", range],
-    queryFn: () =>
-      api<UsageHistory>(`${endpoints.usageHistory}?range=${range}&utc_offset_minutes=${-new Date().getTimezoneOffset()}`),
+    queryFn: async () =>
+      normalizeUsageHistory(await api<UsageHistory>(`${endpoints.usageHistory}?range=${range}&utc_offset_minutes=${-new Date().getTimezoneOffset()}`)),
     refetchInterval: range === "24h" ? 60_000 : 5 * 60_000,
     placeholderData: (previous) => previous,
   });
+}
+
+/** Older routers send null instead of empty lists when there's no history yet. */
+export function normalizeUsageHistory(history: UsageHistory): UsageHistory {
+  return {
+    ...history,
+    buckets: history.buckets ?? [],
+    accounts: (history.accounts ?? []).map((a) => ({ ...a, buckets: a.buckets ?? [] })),
+  };
 }

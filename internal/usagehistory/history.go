@@ -294,7 +294,7 @@ func (r *Recorder) Query(ctx context.Context, from, to time.Time, step time.Dura
 	sort.Strings(sortedIDs)
 
 	count := int((to.Sub(from) + step - 1) / step)
-	result := Result{Start: from.Unix(), BucketSeconds: int64(step / time.Second), Buckets: make([]int64, count), Persisted: persisted}
+	result := Result{Start: from.Unix(), BucketSeconds: int64(step / time.Second), Buckets: make([]int64, count), Accounts: []Series{}, Persisted: persisted}
 	for i := range result.Buckets {
 		result.Buckets[i] = from.Add(time.Duration(i) * step).Unix()
 	}

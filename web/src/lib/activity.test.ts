@@ -69,3 +69,12 @@ describe("niceTicks", () => {
     expect(niceTicks(4200)).toEqual([0, 2000, 4000, 6000]);
   });
 });
+
+describe("empty history from a fresh install", () => {
+  it("treats null lists as empty", async () => {
+    const { normalizeUsageHistory } = await import("./queries");
+    const h = normalizeUsageHistory({ range: "24h", start: 0, bucket_seconds: 3600, buckets: [1, 2], accounts: null, persisted: true } as never);
+    expect(h.accounts).toEqual([]);
+    expect(chartValues(h, [], new Map(), "requests")).toEqual([[], []]);
+  });
+});
