@@ -307,7 +307,7 @@ function QuotaSection({ account, quota }: { account: Credential; quota?: Account
         )}
       </div>
       {windows.length > 0 ? (
-        windows.map((window) => <QuotaWindowRow key={window.id} window={window} now={now} />)
+        windows.map((window) => <QuotaWindowRow key={window.id} window={window} quota={quota} now={now} />)
       ) : (
         <p className="text-[13px] text-muted">{!quota ? "Checking…" : (quota.error?.message ?? "No quota reported for this account.")}</p>
       )}

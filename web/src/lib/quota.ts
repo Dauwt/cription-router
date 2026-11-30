@@ -5,7 +5,13 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 /** Fraction left (0–1), or null when the provider didn't report usage. */
-export function remaining(window: QuotaWindow): number | null {
+export function remaining(window: QuotaWindow, quota?: AccountQuota): number | null {
+  // A fresh session allowance cannot be used while the account's weekly limit is exhausted.
+  // Model-specific weekly limits do not block the entire account.
+  if ((window.id === "five-hour" || window.kind === "5h") &&
+      quota?.windows.some((w) => w.id === "weekly" && w.used_percent !== null && w.used_percent >= 100)) {
+    return 0;
+  }
   return window.used_percent === null ? null : Math.min(1, Math.max(0, 1 - window.used_percent / 100));
 }
 

@@ -152,9 +152,9 @@ function fmtDay(d: Date): string {
   return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 }
 
-function WindowChip({ window, label }: { window?: QuotaWindow; label: string }) {
+function WindowChip({ window, quota, label }: { window?: QuotaWindow; quota: AccountQuota; label: string }) {
   if (!window) return null;
-  const left = remaining(window);
+  const left = remaining(window, quota);
   return (
     <span className="rounded-[5px] bg-surface-2 px-1.5 py-0.5 text-[10.5px] whitespace-nowrap text-muted">
       {label}{" "}
@@ -196,7 +196,7 @@ function Lane({
   const window = laneWindow(quota, mode);
   const reset = window ? parseDate(window.resets_at) : null;
   const tiles = window && reset ? tileWindows(reset.getTime(), window.window_seconds * 1000, span, now) : [];
-  const left = window ? remaining(window) : null;
+  const left = window ? remaining(window, quota) : null;
   const low = left !== null && left < LOW_QUOTA;
   const { fiveHour, weekly } = mainWindows(quota);
   const nowInSpan = now >= span.start && now < span.end;
@@ -215,8 +215,8 @@ function Lane({
           {quota.plan && <span className="shrink-0 text-[10.5px] text-muted">{quota.plan}</span>}
         </div>
         <div className="flex flex-wrap gap-1">
-          <WindowChip window={fiveHour} label="5 h" />
-          <WindowChip window={weekly} label="7 d" />
+          <WindowChip window={fiveHour} quota={quota} label="5 h" />
+          <WindowChip window={weekly} quota={quota} label="7 d" />
           {!fiveHour && !weekly && <span className="text-[10.5px] text-dim">{quota.error?.kind === "unsupported" ? "quota not available yet" : "no quota reported"}</span>}
         </div>
       </div>

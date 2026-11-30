@@ -13,8 +13,8 @@ function shortLabel(window: QuotaWindow): string {
 }
 
 /** Full window row: label, % left, bar, relative and exact reset time. */
-export function QuotaWindowRow({ window, now }: { window: QuotaWindow; now: number }) {
-  const left = remaining(window);
+export function QuotaWindowRow({ window, quota, now }: { window: QuotaWindow; quota?: AccountQuota; now: number }) {
+  const left = remaining(window, quota);
   const reset = parseDate(window.resets_at);
   const soon = reset ? reset.getTime() - now < SOON_MS : false;
   return (
@@ -72,7 +72,7 @@ export function QuotaMiniBars({ quota, className, barWidth = 142 }: {
       style={{ width, gridTemplateColumns: `${WINDOW_LABEL_WIDTH}px ${barWidth}px ${PERCENT_WIDTH}px`, gridAutoRows: WINDOW_HEIGHT }}
     >
       {windows.map((window) => {
-        const left = remaining(window);
+        const left = remaining(window, quota);
         return (
           <div key={window.id} className="contents">
             <span className="truncate" title={window.label}>{shortLabel(window)}</span>

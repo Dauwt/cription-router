@@ -102,7 +102,7 @@ function QuotaCard({ account, accounts, quota, now }: { account: Credential; acc
       {shown.length > 0 ? (
         <div className="space-y-4">
           {shown.map((window) => (
-            <QuotaWindowRow key={window.id} window={window} now={now} />
+            <QuotaWindowRow key={window.id} window={window} quota={quota} now={now} />
           ))}
           {extra.length > 0 && (
             <div>
@@ -112,7 +112,7 @@ function QuotaCard({ account, accounts, quota, now }: { account: Credential; acc
               {showExtra && (
                 <div className="mt-3 animate-fade-in space-y-4">
                   {extra.map((window) => (
-                    <QuotaWindowRow key={window.id} window={window} now={now} />
+                    <QuotaWindowRow key={window.id} window={window} quota={quota} now={now} />
                   ))}
                 </div>
               )}

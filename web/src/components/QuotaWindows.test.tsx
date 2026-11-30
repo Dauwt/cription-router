@@ -23,6 +23,17 @@ describe("quota percentages", () => {
     expect(screen.getAllByRole("meter")).toHaveLength(4);
     expect(screen.getByRole("meter", { name: "five-hour quota" })).toHaveAttribute("aria-valuenow", "67.5");
   });
+  it("shows zero in both bars and details when weekly quota is exhausted", () => {
+    const five = window("five-hour", 0);
+    const account = quota([five, window("weekly", 100)]);
+    const { unmount } = render(<QuotaMiniBars quota={account} />);
+    expect(screen.getAllByText("0% left")).toHaveLength(2);
+    expect(screen.getByRole("meter", { name: "five-hour quota" })).toHaveAttribute("aria-valuenow", "0");
+    unmount();
+    render(<QuotaWindowRow window={five} quota={account} now={0} />);
+    expect(screen.getByText("0% left")).toBeInTheDocument();
+    expect(screen.getByRole("meter", { name: "five-hour quota" })).toHaveAttribute("aria-valuenow", "0");
+  });
   it("shows accounts with only extra windows", () => {
     render(<QuotaMiniBars quota={quota([window("daily", 10.1)])} />);
     expect(screen.getByText("89.9% left")).toBeInTheDocument();

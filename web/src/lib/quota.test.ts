@@ -29,6 +29,27 @@ describe("remaining", () => {
   });
 });
 
+describe("weekly exhaustion", () => {
+  const five = win({ id: "five-hour", kind: "5h", used_percent: 0 });
+  it("shows no usable 5-hour quota when the general weekly limit is exhausted", () => {
+    const weekly = win({ id: "weekly", kind: "weekly", used_percent: 100 });
+    const account = quota([five, weekly]);
+    expect(remaining(five, account)).toBe(0);
+    expect(remaining({ ...five, used_percent: null }, account)).toBe(0);
+    expect(five.used_percent).toBe(0);
+    expect(remaining(weekly, account)).toBe(0);
+  });
+  it("keeps the session allowance when weekly quota is available or unknown", () => {
+    for (const used_percent of [0, 99.9, null]) {
+      expect(remaining(five, quota([five, win({ id: "weekly", used_percent })]))).toBe(1);
+    }
+    expect(remaining(five, quota([five]))).toBe(1);
+  });
+  it("does not treat model-specific weekly exhaustion as an account-wide limit", () => {
+    expect(remaining(five, quota([five, win({ id: "weekly-opus", kind: "weekly", used_percent: 100 })]))).toBe(1);
+  });
+});
+
 describe("mainWindows", () => {
   it("picks the general 5-hour and weekly windows and keeps the rest as extras", () => {
     const five = win({ id: "five-hour", kind: "5h" });
