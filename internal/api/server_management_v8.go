@@ -38,6 +38,8 @@ func (s *Server) registerManagementV8Routes() {
 	v8.PATCH("/settings", s.mgmt.PatchSettingsV8)
 	v8.POST("/settings/password", s.mgmt.PostPasswordV8)
 	v8.POST("/quota/refresh", s.mgmt.RefreshQuotaV8)
+	v8.GET("/quota/reset-credits", s.mgmt.GetResetCreditsV8)
+	v8.POST("/quota/reset-credits/consume", s.mgmt.ConsumeResetCreditV8)
 	v8.PUT("/routing", s.mgmt.PutRoutingV8)
 	v8.GET("/routing/explain", s.mgmt.GetRoutingExplainV8)
 	v8.POST("/routing/explain", s.mgmt.PostRoutingExplainV8)

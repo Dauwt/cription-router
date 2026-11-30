@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 500 500">
+  <defs>
+    <style>
+      .cls-1{fill:#ffffff}
+      .cls-2{fill:#191932}
+      .cls-3{fill:#dc6446}
+    </style>
+  </defs>
+  <title>Square</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <g>
+      <path d="M155 75 L345 75 C389.183 75 425 110.817 425 155 L425 345 C425 389.183 389.183 425 345 425 L155 425 C110.817 425 75 389.183 75 345 L75 155 C75 110.817 110.817 75 155 75 Z" class="cls-1"/>
+      <path d="M76.14 141.469 C82.569 103.73 115.429 75 155 75 L345 75 C389.183 75 425 110.817 425 155 L425 284.133 L362.688 284.133 L220.024 141.469 Z" class="cls-2"/>
+      <path d="M75 345 L75 191.469 L199.314 191.469 L318.04 310.195 L216.647 425 L155 425 C110.817 425 75 389.183 75 345 Z" class="cls-3"/>
+      <path d="M283.355 425 L363.608 334.133 L425 334.133 L425 345 C425 389.183 389.183 425 345 425 Z" class="cls-2"/>
+    </g>
+  </g>
+</svg>

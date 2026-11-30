@@ -41,7 +41,8 @@
   --animate-rise-in: rise-in 200ms var(--ease-soft);
   --animate-drawer-in: drawer-in 180ms var(--ease-soft);
   --animate-drawer-out: drawer-out 140ms ease-in;
-  --animate-modal-in: modal-in 180ms var(--ease-soft);
+  --animate-modal-in: modal-in 240ms var(--ease-soft);
+  --animate-row-in: row-in 280ms var(--ease-soft) backwards;
   --animate-scrim-in: fade-in 180ms var(--ease-soft);
   --animate-scrim-out: fade-out 140ms ease-in;
   --animate-spin-slow: spin 900ms linear infinite;
@@ -67,8 +68,12 @@
     to { transform: translateX(24px); opacity: 0; }
   }
   @keyframes modal-in {
-    from { opacity: 0; transform: translateY(6px) scale(0.985); }
+    from { opacity: 0; transform: translateY(10px) scale(0.97); }
     to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes row-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
   }
 }
 
@@ -151,4 +156,33 @@
 .range:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+/* Only the overview summary cards are bounded; the remaining sections grow naturally. */
+.overview-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.overview-panels { display: grid; gap: 8px; min-width: 0; }
+.overview-summary { display: grid; gap: 8px; min-width: 0; }
+.overview-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.overview-summary > .overview-panel { height: clamp(240px, 40dvh, 380px); }
+.overview-scroll {
+  /* Keep absolutely positioned screen-reader labels inside their scrollport. */
+  position: relative;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  /* Leave room for keyboard focus rings inside the scrollport. */
+  padding: 2px;
+}
+.overview-scroll:focus-visible { outline-offset: -2px; }
+.overview-legend li { min-width: 0; overflow-wrap: anywhere; }
+
+@media (min-width: 1280px) {
+  .overview-summary { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
 }

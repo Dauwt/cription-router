@@ -1,4 +1,4 @@
-import type { AccountQuota, QuotaWindow } from "./api";
+import type { AccountQuota, QuotaWindow, ResetCredit } from "./api";
 import { parseDate } from "./format";
 
 const HOUR = 3_600_000;
@@ -141,3 +141,16 @@ export function spanPercent(t: number, span: Span): number {
 
 export const calendarDays = { session: 3, weekly: 14 } as const;
 export const msPerDay = DAY;
+
+/** Usable provider reset credits, retaining grants with no reported expiration. */
+export function availableResets(
+  credits: ResetCredit[],
+  now: number,
+): ResetCredit[] {
+  return credits.filter(
+    (credit) =>
+      credit.remaining > 0 &&
+      (!credit.expires_at ||
+        (parseDate(credit.expires_at)?.getTime() ?? 0) > now),
+  );
+}

@@ -11,7 +11,7 @@ function CloseIcon() {
 }
 
 const scrim =
-  "fixed inset-0 z-40 bg-black/45 data-[state=open]:animate-scrim-in data-[state=closed]:animate-scrim-out";
+  "fixed inset-0 bg-black/45 backdrop-blur-[2px] data-[state=open]:animate-scrim-in data-[state=closed]:animate-scrim-out";
 
 /** Right-hand panel for details. The page behind stays visible, dimmed. */
 export function Drawer({
@@ -30,7 +30,7 @@ export function Drawer({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className={scrim} />
+        <Dialog.Overlay className={cx(scrim, "z-40")} />
         <Dialog.Content
           className={cx(
             "fixed top-0 right-0 bottom-0 z-50 flex w-[380px] max-w-full flex-col gap-5 overflow-y-auto bg-surface-1 p-6",
@@ -75,11 +75,12 @@ export function Modal({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className={scrim} />
+        {/* Match the drawer layer so this later portal dims an open drawer too. */}
+        <Dialog.Overlay className={cx(scrim, "z-50")} />
         <Dialog.Content
           style={{ width }}
           className={cx(
-            "fixed top-[12vh] left-1/2 z-50 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl bg-surface-1 p-6",
+            "fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-3rem)] max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-surface-1 p-6",
             "shadow-[0_24px_60px_rgba(0,0,0,0.5)] focus:outline-none data-[state=open]:animate-modal-in",
           )}
         >

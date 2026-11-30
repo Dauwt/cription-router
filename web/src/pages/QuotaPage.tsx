@@ -8,6 +8,7 @@ import { mainWindows } from "../lib/quota";
 import { quotaByAccount, useCredentials, useNow, useQuota, useRefreshQuota } from "../lib/queries";
 import { AccountIcon } from "../components/AccountIdentity";
 import { QuotaWindowRow } from "../components/QuotaWindows";
+import { ResetCreditsRow } from "../components/ResetCredits";
 import { ResetCalendar } from "../components/ResetCalendar";
 import { Button, cx, ErrorText, PageHeader, Skeleton, Spinner, Surface, useToast } from "../components/ui";
 import { Welcome } from "../components/Welcome";
@@ -148,6 +149,7 @@ function QuotaCard({ account, accounts, quota, now }: { account: Credential; acc
           )}
         </div>
       )}
+      <ResetCreditsRow className="mt-5" account={account} accounts={accounts} quota={quota} />
     </Surface>
   );
 }

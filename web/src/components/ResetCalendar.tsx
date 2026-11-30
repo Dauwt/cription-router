@@ -221,7 +221,7 @@ function Lane({
         </div>
       </div>
 
-      <div className="relative flex-1">
+      <div className={cx("relative min-w-0 flex-1", compact && "overflow-hidden")}>
         {/* Columns: tint only, no lines. */}
         {columns.map((column, i) => (
           <div
@@ -329,15 +329,15 @@ export function UpcomingResets({ quotas, accounts, now }: { quotas: AccountQuota
 
   return (
     <Surface className="overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-3">
         <h3 className="font-serif text-lg font-normal">Upcoming resets</h3>
         <Segmented label="Window" options={upcomingModes} value={mode} onChange={setMode} />
       </div>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto" tabIndex={0} role="region" aria-label="Upcoming resets">
         <div className="min-w-[640px]">
-          <div className="flex bg-surface-2/60">
+          <div className="flex bg-surface-2">
             <div className="shrink-0" style={{ width: head }} />
-            <div className="relative h-8 flex-1">
+            <div className="relative h-8 flex-1 overflow-hidden">
               {columns.map((column) => (
                 <span
                   key={column.start}

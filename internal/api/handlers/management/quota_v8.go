@@ -50,14 +50,15 @@ type QuotaError struct {
 }
 
 type AccountQuota struct {
-	AuthID     string        `json:"auth_id"`
-	Name       string        `json:"name"`
-	Provider   string        `json:"provider"`
-	Supported  bool          `json:"supported"`
-	Plan       string        `json:"plan,omitempty"`
-	Windows    []QuotaWindow `json:"windows"`
-	ObservedAt *time.Time    `json:"observed_at"`
-	Error      *QuotaError   `json:"error,omitempty"`
+	AuthID       string        `json:"auth_id"`
+	Name         string        `json:"name"`
+	Provider     string        `json:"provider"`
+	Supported    bool          `json:"supported"`
+	Plan         string        `json:"plan,omitempty"`
+	Windows      []QuotaWindow `json:"windows"`
+	ObservedAt   *time.Time    `json:"observed_at"`
+	Error        *QuotaError   `json:"error,omitempty"`
+	ResetCredits *ResetCredits `json:"reset_credits,omitempty"`
 }
 
 var quotaProviders = map[string]bool{"claude": true, "codex": true, "antigravity": true, "xai": true}
@@ -266,7 +267,7 @@ func (h *Handler) fetchClaudeQuota(ctx context.Context, q *quotaClient, result *
 		"User-Agent":     "claude-cli/2.1.280 (external, cli)",
 		"Accept":         "application/json",
 	}
-	status, body, err := q.do(ctx, http.MethodGet, claudeUsageURL, headers, nil)
+	status, body, err := q.do(ctx, http.MethodGet, claudeCreditsUsageURL(), headers, nil)
 	if err != nil || !isSuccess(status) {
 		result.Error = providerHTTPError("Claude", status, err)
 		return
@@ -277,24 +278,14 @@ func (h *Handler) fetchClaudeQuota(ctx context.Context, q *quotaClient, result *
 		return
 	}
 	result.Windows = windows
+	result.ResetCredits = parseClaudeResetCredits(body, time.Now())
 	if status, body, err := q.do(ctx, http.MethodGet, claudeProfileURL, headers, nil); err == nil && isSuccess(status) {
 		result.Plan = claudePlan(body)
 	}
 }
 
 func (h *Handler) fetchCodexQuota(ctx context.Context, q *quotaClient, result *AccountQuota, now time.Time) {
-	headers := map[string]string{
-		"Authorization": "Bearer $TOKEN$",
-		"Content-Type":  "application/json",
-		"User-Agent":    "codex-tui/0.149.1 (Mac OS 26.5.2; arm64) iTerm.app/3.6.11 (codex-tui; 0.149.1)",
-	}
-	accountID := strings.TrimSpace(fmt.Sprint(q.auth.Metadata["account_id"]))
-	if accountID == "" || accountID == "<nil>" {
-		accountID = strings.TrimSpace(fmt.Sprint(extractCodexIDTokenClaims(q.auth)["chatgpt_account_id"]))
-	}
-	if accountID != "" && accountID != "<nil>" {
-		headers["Chatgpt-Account-Id"] = accountID
-	}
+	headers := codexQuotaHeaders(q.auth)
 	status, body, err := q.do(ctx, http.MethodGet, codexUsageURL, headers, nil)
 	if err != nil || !isSuccess(status) {
 		result.Error = providerHTTPError("Codex", status, err)
@@ -307,6 +298,7 @@ func (h *Handler) fetchCodexQuota(ctx context.Context, q *quotaClient, result *A
 	}
 	result.Windows = windows
 	result.Plan = plan
+	result.ResetCredits = fetchCodexResetCredits(ctx, q)
 	if result.Plan == "" {
 		result.Plan = codexPlanName(fmt.Sprint(extractCodexIDTokenClaims(q.auth)["plan_type"]))
 	}

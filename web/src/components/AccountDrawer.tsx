@@ -9,6 +9,7 @@ import { queryKeys, useNow, useRefreshQuota, useUsageHistory } from "../lib/quer
 import { accountTotals } from "../lib/activity";
 import { modelName } from "../lib/models";
 import { mainWindows } from "../lib/quota";
+import { ResetCreditsRow } from "./ResetCredits";
 import { QuotaWindowRow } from "./QuotaWindows";
 import { rankOf } from "../lib/routing";
 import { AccountIcon } from "./AccountIdentity";
@@ -311,6 +312,8 @@ function QuotaSection({ account, quota }: { account: Credential; quota?: Account
       ) : (
         <p className="text-[13px] text-muted">{!quota ? "Checking…" : (quota.error?.message ?? "No quota reported for this account.")}</p>
       )}
+      <ResetCreditsRow className="mt-1" account={account} quota={quota} />
+
     </section>
   );
 }

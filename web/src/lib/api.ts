@@ -13,9 +13,11 @@ export const managementKey = {
 
 export class ApiError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  readonly retrySameRequest?: boolean;
+  constructor(status: number, message: string, retrySameRequest?: boolean) {
     super(message);
     this.status = status;
+    this.retrySameRequest = retrySameRequest;
   }
 }
 
@@ -50,7 +52,8 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     const serverMessage =
       data && typeof data === "object" && "error" in data && typeof data.error === "string" ? data.error : "";
     const message = serverMessage || `${response.status} ${response.statusText}`;
-    throw new ApiError(response.status, message);
+    const retrySameRequest = data && typeof data === "object" && "retry_same_request" in data && typeof data.retry_same_request === "boolean" ? data.retry_same_request : undefined;
+    throw new ApiError(response.status, message, retrySameRequest);
   }
   return data as T;
 }
@@ -175,6 +178,14 @@ export type QuotaWindow = {
   window_seconds: number;
 };
 
+export type ResetCredit = { id: string; remaining: number; expires_at: string | null };
+export type ResetCredits = {
+  available_count: number;
+  credits: ResetCredit[];
+  error?: { kind: string; message: string };
+};
+export type ResetCreditResult = { outcome: "reset" | "already_redeemed" | "nothing_to_reset" | "no_credit"; account: AccountQuota; warning?: string };
+
 export type AccountQuota = {
   auth_id: string;
   name: string;
@@ -182,6 +193,7 @@ export type AccountQuota = {
   supported: boolean;
   plan?: string;
   windows: QuotaWindow[];
+  reset_credits?: ResetCredits;
   observed_at: string | null;
   error?: { kind: "reconnect" | "verify" | "forbidden" | "unsupported" | "no_data" | "failed"; message: string; url?: string };
 };
