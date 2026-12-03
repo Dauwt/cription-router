@@ -617,6 +617,10 @@ type RoutingConfig struct {
 	// Ignored when SessionAffinity is false.
 	SessionAffinityRebindOn string `yaml:"session-affinity-rebind-on,omitempty" json:"session-affinity-rebind-on,omitempty"`
 
+	// QuotaWeightWindow enables proportional remaining-percentage distribution on round-robin.
+	// Empty disables it; supported windows: 5h, weekly, both. Missing/stale data falls back to even.
+	QuotaWeightWindow string `yaml:"quota-weight-window" json:"quota-weight-window"`
+
 	// QuotaRules shift traffic toward accounts whose quota is about to reset with quota left.
 	// See QuotaRule. Rules never route to an account that can't serve the request.
 	QuotaRules []QuotaRule `yaml:"quota-rules,omitempty" json:"quota-rules,omitempty"`

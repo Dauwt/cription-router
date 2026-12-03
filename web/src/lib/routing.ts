@@ -10,21 +10,26 @@ import { getProvider } from "./providers";
 // converted back to priorities (highest rank number → priority 1) only when applying.
 
 export type Strategy = "fill-first" | "round-robin" | "weighted-round-robin";
-export type Preset = "primary-backup" | "spread" | "custom";
+export type Preset = "primary-backup" | "spread" | "custom" | "quota";
 
 export const presetStrategy: Record<Preset, Strategy> = {
   "primary-backup": "fill-first",
   spread: "round-robin",
   custom: "weighted-round-robin",
+  quota: "round-robin",
 };
 
 export const presetTitles: Record<Preset, string> = {
   "primary-backup": "Primary + backup",
   spread: "Spread evenly",
   custom: "Custom split",
+  quota: "Follow remaining quota",
 };
 
-export function presetFor(strategy: Strategy): Preset {
+export type QuotaWeightWindow = "" | "5h" | "weekly" | "both";
+
+export function presetFor(strategy: Strategy, window?: QuotaWeightWindow): Preset {
+  if (strategy === "round-robin" && window) return "quota";
   if (strategy === "fill-first") return "primary-backup";
   if (strategy === "weighted-round-robin") return "custom";
   return "spread";
@@ -67,11 +72,12 @@ export type QuotaRule = {
 export type RoutingDraft = {
   strategy: Strategy;
   sessionAffinity: boolean;
+  quotaWeightWindow?: QuotaWeightWindow;
   accounts: DraftAccount[];
   rules: QuotaRule[];
 };
 
-export type RoutingSettings = { strategy: string; session_affinity: boolean; quota_rules?: QuotaRule[] };
+export type RoutingSettings = { strategy: string; session_affinity: boolean; quota_rules?: QuotaRule[]; quota_weight_window?: QuotaWeightWindow };
 
 export function normalizeStrategy(value: string): Strategy {
   return value === "fill-first" || value === "weighted-round-robin" ? value : "round-robin";
@@ -83,6 +89,7 @@ export function draftFromServer(settings: RoutingSettings, credentials: Credenti
   return {
     strategy: normalizeStrategy(settings.strategy),
     sessionAffinity: settings.session_affinity,
+    quotaWeightWindow: settings.quota_weight_window ?? "",
     rules: settings.quota_rules ?? [],
     accounts: credentials.map((c) => ({
       id: c.id,
@@ -117,12 +124,13 @@ export function ordered(accounts: DraftAccount[]): DraftAccount[] {
 
 export function applyPreset(draft: RoutingDraft, preset: Preset): RoutingDraft {
   const strategy = presetStrategy[preset];
+  draft = { ...draft, quotaWeightWindow: preset === "quota" ? draft.quotaWeightWindow || "weekly" : "" };
   if (preset === "primary-backup") {
     // An explicit order: every account gets its own tier, keeping the current order.
     const accounts = ordered(draft.accounts).map((a, index) => ({ ...a, rank: index + 1 }));
     return { ...draft, strategy, accounts };
   }
-  if (preset === "spread") {
+  if (preset === "spread" || preset === "quota") {
     return { ...draft, strategy, accounts: draft.accounts.map((a) => ({ ...a, rank: 1 })) };
   }
   return { ...draft, strategy };
@@ -173,7 +181,7 @@ export type Boosts = Map<string, Boost>;
  * every account as 1 and Custom split uses weights; a boost multiplies that. Primary + backup
  * uses the boosted account first.
  */
-export function computeShares(draft: RoutingDraft, boosts?: Boosts): Map<string, Share> {
+export function computeShares(draft: RoutingDraft, boosts?: Boosts, quotaWeights?: Record<string, number>): Map<string, Share> {
   const result = new Map<string, Share>();
   const byProvider = new Map<string, DraftAccount[]>();
   for (const account of draft.accounts) {
@@ -185,8 +193,9 @@ export function computeShares(draft: RoutingDraft, boosts?: Boosts): Map<string,
     list.push(account);
     byProvider.set(account.provider, list);
   }
+  const quotaEnabled = draft.strategy === "round-robin" && !!draft.quotaWeightWindow;
   for (const accounts of byProvider.values()) {
-    if (boosts && boosts.size > 0 && applyBoosts(draft.strategy, accounts, boosts, result)) continue;
+    if (((boosts && boosts.size > 0) || quotaEnabled) && applyDistribution(draft.strategy, accounts, boosts ?? new Map(), result, quotaEnabled ? quotaWeights ?? {} : undefined)) continue;
     const top = Math.min(...accounts.map((a) => a.rank));
     const tier = ordered(accounts.filter((a) => a.rank === top));
     for (const account of accounts) {
@@ -207,8 +216,8 @@ export function computeShares(draft: RoutingDraft, boosts?: Boosts): Map<string,
   return result;
 }
 
-/** Shares for one provider when an active rule changes them; false when no rule applies. */
-function applyBoosts(strategy: Strategy, accounts: DraftAccount[], boosts: Boosts, result: Map<string, Share>): boolean {
+/** Compose normal distribution inputs and reset boosts inside the serving priority pool. */
+function applyDistribution(strategy: Strategy, accounts: DraftAccount[], boosts: Boosts, result: Map<string, Share>, quotaWeights?: Record<string, number>): boolean {
   const top = Math.min(...accounts.map((a) => a.rank));
   const pool = ordered(
     accounts.filter((a) => {
@@ -216,7 +225,7 @@ function applyBoosts(strategy: Strategy, accounts: DraftAccount[], boosts: Boost
       return a.rank === top || boosts.get(a.id)?.ignorePriority === true;
     }),
   );
-  if (!pool.some((a) => boosts.has(a.id))) return false;
+  if (quotaWeights === undefined && !pool.some((a) => boosts.has(a.id))) return false;
   const inPool = new Set(pool.map((a) => a.id));
   for (const account of accounts) {
     if (inPool.has(account.id)) continue;
@@ -230,10 +239,11 @@ function applyBoosts(strategy: Strategy, accounts: DraftAccount[], boosts: Boost
     }
     return true;
   }
-  const weightOf = (a: DraftAccount) => (strategy === "weighted-round-robin" ? a.weight : 1) * (boosts.get(a.id)?.multiplier ?? 1);
+  const useQuota = quotaWeights !== undefined && pool.every((a) => quotaWeights[a.id] !== undefined) && pool.some((a) => quotaWeights[a.id]! > 0);
+  const weightOf = (a: DraftAccount) => (useQuota ? quotaWeights[a.id]! : strategy === "weighted-round-robin" ? a.weight : 1) * (boosts.get(a.id)?.multiplier ?? 1);
   const total = pool.reduce((sum, a) => sum + weightOf(a), 0);
   for (const account of pool) {
-    result.set(account.id, { share: weightOf(account) / total, role: "active", boosted: boosts.has(account.id) });
+    result.set(account.id, { share: weightOf(account) / total, role: weightOf(account) > 0 ? "active" : "standby", boosted: boosts.has(account.id) });
   }
   return true;
 }
@@ -247,8 +257,8 @@ function list(names: string[]): string {
  * One plain-language sentence per provider describing where its requests go. With boosts,
  * the sentence describes right now and names the accounts a quota rule is boosting.
  */
-export function describeRouting(draft: RoutingDraft, boosts?: Boosts): string[] {
-  const shares = computeShares(draft, boosts);
+export function describeRouting(draft: RoutingDraft, boosts?: Boosts, quotaWeights?: Record<string, number>): string[] {
+  const shares = computeShares(draft, boosts, quotaWeights);
   const providers = [...new Set(ordered(draft.accounts).map((a) => a.provider))];
   const lines: string[] = [];
   for (const provider of providers) {
@@ -294,6 +304,7 @@ export function describeRouting(draft: RoutingDraft, boosts?: Boosts): string[] 
 
 export type RoutingUpdate = {
   strategy?: Strategy;
+  quota_weight_window?: QuotaWeightWindow;
   session_affinity?: boolean;
   accounts?: Array<{ name: string; priority?: number; weight?: number }>;
   /** Replaces the whole rule list. */
@@ -350,6 +361,7 @@ function rankSignature(accounts: DraftAccount[]): string {
 /** The minimal update that turns `original` into `draft`, or null when nothing changed. */
 export function diffRouting(original: RoutingDraft, draft: RoutingDraft): RoutingUpdate | null {
   const update: RoutingUpdate = {};
+  if ((original.quotaWeightWindow ?? "") !== (draft.quotaWeightWindow ?? "")) update.quota_weight_window = draft.quotaWeightWindow ?? "";
   if (original.strategy !== draft.strategy) update.strategy = draft.strategy;
   if (original.sessionAffinity !== draft.sessionAffinity) update.session_affinity = draft.sessionAffinity;
 
@@ -375,6 +387,7 @@ export function diffRouting(original: RoutingDraft, draft: RoutingDraft): Routin
 /** How many settings differ, for the draft bar ("2 unsaved changes"). */
 export function countChanges(original: RoutingDraft, draft: RoutingDraft): number {
   let count = 0;
+  if ((original.quotaWeightWindow ?? "") !== (draft.quotaWeightWindow ?? "")) count++;
   if (original.strategy !== draft.strategy) count++;
   if (original.sessionAffinity !== draft.sessionAffinity) count++;
   const originalRanks = new Map(compactRanks(original.accounts).map((a) => [a.id, a]));
@@ -393,4 +406,19 @@ export function countChanges(original: RoutingDraft, draft: RoutingDraft): numbe
   for (const rule of original.rules) if (!after.has(rule.id)) count++;
   if (count === 0 && rulesChanged(original.rules, draft.rules)) count++; // reordered only
   return count;
+}
+
+/** Provider-level explanation; request-time model eligibility may narrow this pool. */
+export function describeQuotaDistribution(draft: RoutingDraft, boosts: Boosts, weights: Record<string, number> = {}): string[] {
+  if (draft.strategy !== "round-robin" || !draft.quotaWeightWindow) return [];
+  return [...new Set(draft.accounts.filter((a) => a.enabled).map((a) => a.provider))].map((provider) => {
+    const accounts = draft.accounts.filter((a) => a.enabled && a.provider === provider);
+    const top = Math.min(...accounts.map((a) => a.rank));
+    const pool = accounts.filter((a) => a.rank === top || boosts.get(a.id)?.ignorePriority);
+    const ready = pool.every((a) => weights[a.id] !== undefined) && pool.some((a) => weights[a.id]! > 0);
+    const name = getProvider(provider).name;
+    return ready
+      ? `${name}: shares follow remaining ${draft.quotaWeightWindow === "both" ? "5-hour and weekly" : draft.quotaWeightWindow === "5h" ? "5-hour" : "weekly"} quota percentages.`
+      : `${name}: equal-turn fallback before reset boosts. The pool has incomplete or outdated quota data, or no reported quota remaining.`;
+  });
 }

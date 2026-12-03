@@ -150,11 +150,13 @@ export function Picker<T extends string | number>({
   options,
   onChange,
   label,
+  variant = "inline",
 }: {
   value: T;
   options: Array<PickerOption<T>>;
   onChange: (value: T) => void;
   label: string;
+  variant?: "inline" | "control";
 }) {
   const [open, setOpen] = useState(false);
   const [focus, setFocus] = useState(0);
@@ -217,7 +219,8 @@ export function Picker<T extends string | number>({
           }
         }}
         className={cx(
-          "inline-flex items-baseline gap-1 rounded-md px-1.5 py-px font-medium text-ink transition-colors duration-150",
+          "inline-flex items-baseline gap-1 font-medium text-ink transition-colors duration-150",
+          variant === "control" ? "rounded-lg px-2.5 py-2 text-xs" : "rounded-md px-1.5 py-px",
           open ? "bg-accent/20" : "bg-surface-3 hover:bg-accent/15",
         )}
       >

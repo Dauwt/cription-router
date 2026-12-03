@@ -33,6 +33,7 @@ export type RuleEvaluation = {
 };
 
 export type RulesExplanation = {
+  quota_weights?: Record<string, number>;
   at: string;
   rules: Array<{ rule_id: string; active: boolean; accounts: RuleEvaluation[] }>;
   boosts: Array<{ auth_id: string; multiplier: number; ignore_priority: boolean; rule_ids: string[] }>;

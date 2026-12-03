@@ -227,3 +227,38 @@ describe("extra condition in the draft", () => {
     expect(diffRouting(original, { ...original, rules: [rule({ also_min_left_percent: 40 })] })).toBeNull();
   });
 });
+
+ describe("quota distribution", () => {
+  it("keeps quota window changes in the routing draft and clears them for other presets", () => {
+    const original = base();
+    const draft = applyPreset(original, "quota");
+    expect(draft.quotaWeightWindow).toBe("weekly");
+    expect(draft.strategy).toBe("round-robin");
+    expect(draft.accounts.every((a) => a.rank === 1)).toBe(true);
+    expect(diffRouting(original, draft)?.quota_weight_window).toBe("weekly");
+    expect(applyPreset(draft, "spread").quotaWeightWindow).toBe("");
+    expect(diffRouting(draft, applyPreset(draft, "spread"))?.quota_weight_window).toBe("");
+    expect(countChanges(draft, { ...draft, quotaWeightWindow: "both" })).toBe(1);
+  });
+  it("combines proportional quota shares with reset boosts", () => {
+    const draft = { ...base(), strategy: "round-robin" as const, quotaWeightWindow: "5h" as const };
+    const weights = { a: 8000, b: 4000, c: 5000 };
+    let shares = computeShares(draft, undefined, weights);
+    expect(shares.get("a")?.share).toBeCloseTo(2 / 3);
+    expect(shares.get("b")?.share).toBeCloseTo(1 / 3);
+    const boosts: Boosts = new Map([["b", { multiplier: 3, ignorePriority: false }]]);
+    shares = computeShares(draft, boosts, weights);
+    expect(shares.get("a")?.share).toBeCloseTo(0.4);
+    expect(shares.get("b")?.share).toBeCloseTo(0.6);
+    expect(shares.get("d")?.role).toBe("fallback");
+  });
+  it("falls back for incomplete pools and applies zero shares only when another account has quota", () => {
+    const draft = { ...base(), strategy: "round-robin" as const, quotaWeightWindow: "both" as const };
+    expect(computeShares(draft, undefined, { a: 8000 }).get("a")?.share).toBe(0.5);
+    expect(computeShares(draft, undefined, { a: 0, b: 0 }).get("a")?.share).toBe(0.5);
+    const shares = computeShares(draft, undefined, { a: 0, b: 4000 });
+    expect(shares.get("a")?.share).toBe(0);
+    expect(shares.get("a")?.role).toBe("standby");
+    expect(shares.get("b")?.share).toBe(1);
+  });
+ });

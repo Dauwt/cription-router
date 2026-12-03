@@ -231,3 +231,36 @@ func TestRoutingV8QuotaRulesV8LayoutAndShrink(t *testing.T) {
 		t.Fatalf("v8 layout or comments lost:\n%s", raw)
 	}
 }
+
+func TestQuotaDistributionPollsWithoutRulesAndWithPartialHeaders(t *testing.T) {
+	resetQuotaCache(t)
+	var calls atomic.Int32
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/usage" {
+			calls.Add(1)
+		}
+		_, _ = w.Write([]byte(`{"five_hour":{"utilization":10,"resets_at":"2030-01-01T00:00:00Z"},"seven_day":{"utilization":20,"resets_at":"2030-01-01T00:00:00Z"}}`))
+	}))
+	defer provider.Close()
+	previousUsage, previousProfile := claudeUsageURL, claudeProfileURL
+	claudeUsageURL, claudeProfileURL = provider.URL+"/usage", provider.URL+"/profile"
+	t.Cleanup(func() { claudeUsageURL, claudeProfileURL = previousUsage, previousProfile })
+	manager := coreauth.NewManager(nil, nil, nil)
+	now := time.Now()
+	auth := &coreauth.Auth{ID: "distribution-poll", Provider: "claude", Metadata: map[string]any{"access_token": "test"}}
+	auth.Quota.ObservedAt = now
+	auth.Quota.Signals = map[string]string{"Anthropic-Ratelimit-Unified-5h-Utilization": "0.1", "Anthropic-Ratelimit-Unified-5h-Reset": "1893456000"}
+	if _, err := manager.Register(context.Background(), auth); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{}
+	cfg.Routing.QuotaWeightWindow = "weekly"
+	manager.SetConfig(cfg)
+	h := NewHandlerWithoutConfigFilePath(cfg, manager)
+	if n := h.pollQuotaForRules(context.Background(), now); n != 1 || calls.Load() != 1 {
+		t.Fatalf("weekly data not polled despite partial headers: %d %d", n, calls.Load())
+	}
+	if n := h.pollQuotaForRules(context.Background(), now); n != 0 {
+		t.Fatalf("fresh cache polled again: %d", n)
+	}
+}

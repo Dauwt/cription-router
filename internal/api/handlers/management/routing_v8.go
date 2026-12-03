@@ -33,10 +33,11 @@ type routingAccountChange struct {
 }
 
 type routingUpdate struct {
-	Strategy        *string                `json:"strategy"`
-	SessionAffinity *bool                  `json:"session_affinity"`
-	Accounts        []routingAccountChange `json:"accounts"`
-	QuotaRules      *[]routingQuotaRule    `json:"quota_rules"`
+	QuotaWeightWindow *string                `json:"quota_weight_window"`
+	Strategy          *string                `json:"strategy"`
+	SessionAffinity   *bool                  `json:"session_affinity"`
+	Accounts          []routingAccountChange `json:"accounts"`
+	QuotaRules        *[]routingQuotaRule    `json:"quota_rules"`
 }
 
 // GetRoutingV8 returns the global routing settings. Per-account priority and weight are in the credential list.
@@ -47,13 +48,14 @@ func (h *Handler) GetRoutingV8(c *gin.Context) {
 	}
 	h.mu.Lock()
 	strategy := strings.TrimSpace(h.cfg.Routing.Strategy)
+	window := h.cfg.Routing.QuotaWeightWindow
 	affinity := h.cfg.Routing.SessionAffinity
 	rules := quotaRulesToAPI(h.cfg.Routing.QuotaRules)
 	h.mu.Unlock()
 	if normalized, ok := normalizeRoutingStrategy(strategy); ok {
 		strategy = normalized
 	}
-	c.JSON(http.StatusOK, gin.H{"strategy": strategy, "session_affinity": affinity, "quota_rules": rules})
+	c.JSON(http.StatusOK, gin.H{"strategy": strategy, "session_affinity": affinity, "quota_rules": rules, "quota_weight_window": window})
 }
 
 type plannedAccountChange struct {
@@ -74,6 +76,10 @@ func (h *Handler) PutRoutingV8(c *gin.Context) {
 	}
 
 	// ---- Validate everything first.
+	if body.QuotaWeightWindow != nil && !config.ValidQuotaWeightWindow(*body.QuotaWeightWindow) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid quota weight window"})
+		return
+	}
 	var strategy string
 	if body.Strategy != nil {
 		normalized, ok := normalizeRoutingStrategy(*body.Strategy)
@@ -148,8 +154,8 @@ func (h *Handler) PutRoutingV8(c *gin.Context) {
 	}
 
 	// ---- Apply: config first, then accounts.
-	if body.Strategy != nil || body.SessionAffinity != nil || body.QuotaRules != nil {
-		if err := h.saveRoutingConfig(c, body.Strategy != nil, strategy, body.SessionAffinity, body.QuotaRules != nil, quotaRules); err != nil {
+	if body.Strategy != nil || body.SessionAffinity != nil || body.QuotaRules != nil || body.QuotaWeightWindow != nil {
+		if err := h.saveRoutingConfig(c, body, strategy, quotaRules); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to save config: %v", err)})
 			return
 		}
@@ -216,18 +222,21 @@ func (h *Handler) findRoutableAuth(name string) *coreauth.Auth {
 }
 
 // saveRoutingConfig mirrors persistLocked without writing the HTTP response.
-func (h *Handler) saveRoutingConfig(c *gin.Context, setStrategy bool, strategy string, affinity *bool, setRules bool, rules []config.QuotaRule) error {
+func (h *Handler) saveRoutingConfig(c *gin.Context, update routingUpdate, strategy string, rules []config.QuotaRule) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	previous := h.cfg.Routing
 	previous.QuotaRules = append([]config.QuotaRule(nil), h.cfg.Routing.QuotaRules...)
-	if setStrategy {
+	if update.QuotaWeightWindow != nil {
+		h.cfg.Routing.QuotaWeightWindow = *update.QuotaWeightWindow
+	}
+	if update.Strategy != nil {
 		h.cfg.Routing.Strategy = strategy
 	}
-	if affinity != nil {
-		h.cfg.Routing.SessionAffinity = *affinity
+	if update.SessionAffinity != nil {
+		h.cfg.Routing.SessionAffinity = *update.SessionAffinity
 	}
-	if setRules {
+	if update.QuotaRules != nil {
 		h.cfg.Routing.QuotaRules = rules
 	}
 	if err := config.SaveConfigPreserveComments(h.configFilePath, h.cfg, c.GetBool(ConfigV8ContextKey)); err != nil {

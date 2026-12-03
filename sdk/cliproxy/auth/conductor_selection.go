@@ -2588,7 +2588,7 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
 		selectorCtx = withQuotaRulePicker(selectorCtx, rulePicker)
 		if rulePicker != nil && !hasAffinity && errAvailable == nil {
 			// An active quota rule decides; otherwise the configured strategy picks as usual.
-			selected = rulePicker.pick(available)
+			selected = rulePicker.pick(selectorCtx, provider, available)
 		}
 		if selected == nil {
 			selected, errPick = selector.Pick(selectorCtx, provider, selectionArgForSelector(selector, model), opts, selectorAuths)
@@ -3117,7 +3117,7 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
 		selectorCtx = withQuotaRulePicker(selectorCtx, rulePicker)
 		if rulePicker != nil && !hasAffinity && errAvailable == nil {
 			// An active quota rule decides; otherwise the configured strategy picks as usual.
-			selected = rulePicker.pick(available)
+			selected = rulePicker.pick(selectorCtx, "mixed", available)
 		}
 		if selected == nil {
 			selected, errPick = selector.Pick(selectorCtx, "mixed", selectionArgForSelector(selector, model), opts, selectorAuths)

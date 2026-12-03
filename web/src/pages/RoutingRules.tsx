@@ -52,10 +52,10 @@ export function QuotaRules({
       <div className="mb-2 flex items-end justify-between gap-6">
         <div>
           <SectionLabel>
-            <span id="quota-rules-title">Quota rules</span>
+            <span id="quota-rules-title">Quota adjustments</span>
           </SectionLabel>
           <p className="-mt-1 text-xs text-muted">
-            Send more traffic to an account while it has quota left that's about to reset. Rules only use accounts that can serve.
+            Send more traffic to an account while it has quota left that's about to reset. Adjustments apply after the normal distribution and only use accounts that can serve. The strongest boost wins; boosts do not stack.
           </p>
         </div>
         {draft.accounts.length > 0 && draft.rules.length < 50 && (
