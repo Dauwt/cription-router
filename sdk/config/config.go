@@ -75,3 +75,8 @@ func SaveConfigPreserveCommentsUpdateNestedScalar(configFile string, path []stri
 func NormalizeCommentIndentation(data []byte) []byte {
 	return internalconfig.NormalizeCommentIndentation(data)
 }
+
+// NormalizeRoutingStrategy resolves supported strategy aliases to their canonical name.
+func NormalizeRoutingStrategy(strategy string) (string, bool) {
+	return internalconfig.NormalizeRoutingStrategy(strategy)
+}

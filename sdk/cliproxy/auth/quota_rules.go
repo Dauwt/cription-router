@@ -50,6 +50,7 @@ type quotaRuleRuntime struct {
 	source QuotaWindowSource
 	// current holds smooth weighted round-robin credits per route.
 	current map[string]map[string]int64
+	totals  map[string]int64
 }
 
 // SetQuotaWindowSource registers where polled quota data comes from.
@@ -105,6 +106,9 @@ func QuotaRuleMatchesAuth(rule internalconfig.QuotaRule, auth *Auth) bool {
 // quotaRulesTargetProvider reports whether any rule could apply to accounts of a provider.
 func (m *Manager) quotaRulesTargetProviders(providers []string) bool {
 	rules := m.QuotaRules()
+	if m.QuotaWeightWindow() != "" {
+		return true
+	}
 	if len(rules) == 0 {
 		return false
 	}
@@ -432,6 +436,7 @@ type quotaRulePicker struct {
 	strategy schedulerStrategy
 	route    string
 	rules    []internalconfig.QuotaRule
+	window   string
 }
 
 func withQuotaRulePicker(ctx context.Context, picker *quotaRulePicker) context.Context {
@@ -472,25 +477,26 @@ func baseStrategyForSelector(selector Selector) (schedulerStrategy, bool) {
 // newQuotaRulePicker returns a picker when rules exist and the selector is built in.
 func (m *Manager) newQuotaRulePicker(selector Selector, route string) *quotaRulePicker {
 	rules := m.QuotaRules()
-	if len(rules) == 0 {
+	window := m.QuotaWeightWindow()
+	if len(rules) == 0 && window == "" {
 		return nil
 	}
 	strategy, ok := baseStrategyForSelector(selector)
 	if !ok {
 		return nil
 	}
-	return &quotaRulePicker{m: m, strategy: strategy, route: route, rules: rules}
+	return &quotaRulePicker{m: m, strategy: strategy, route: route, rules: rules, window: window}
 }
 
 // pick chooses from available (ready accounts across all priority tiers) when at least one
 // active rule changes the outcome. It returns nil to leave the pick to the normal selector.
-func (p *quotaRulePicker) pick(available []*Auth) *Auth {
+func (p *quotaRulePicker) pick(ctx context.Context, provider string, available []*Auth) *Auth {
 	if p == nil || len(available) == 0 {
 		return nil
 	}
 	now := time.Now()
 	boosts := p.m.quotaBoostsFor(p.rules, available, now)
-	if len(boosts) == 0 {
+	if len(boosts) == 0 && p.window == "" {
 		return nil
 	}
 	top := 0
@@ -513,7 +519,7 @@ func (p *quotaRulePicker) pick(available []*Auth) *Auth {
 		pool = append(pool, auth)
 		boostedInPool = boostedInPool || boosted
 	}
-	if !boostedInPool {
+	if !boostedInPool && p.window == "" {
 		return nil
 	}
 	sort.Slice(pool, func(i, j int) bool { return pool[i].ID < pool[j].ID })
@@ -532,9 +538,27 @@ func (p *quotaRulePicker) pick(available []*Auth) *Auth {
 		return first
 	}
 
+	// Match the normal selector's transport preference inside the serving pool.
+	// Mixed-provider routes only prefer a transport when the pool has one provider,
+	// so a Codex websocket account cannot displace another provider's accounts.
+	transportProvider := provider
+	if provider == "mixed" && len(pool) > 0 {
+		transportProvider = executorKeyFromAuth(pool[0])
+		for _, auth := range pool[1:] {
+			if executorKeyFromAuth(auth) != transportProvider {
+				transportProvider = "mixed"
+				break
+			}
+		}
+	}
+	pool = preferCodexWebsocketAuths(ctx, transportProvider, pool)
+	quotaWeights, _ := p.m.QuotaDistributionWeights(p.window, pool, now)
 	weights := make(map[string]int64, len(pool))
 	for _, auth := range pool {
 		weight := int64(1)
+		if quotaWeights != nil {
+			weight = quotaWeights[auth.ID]
+		}
 		if p.strategy == schedulerStrategyWeightedRoundRobin {
 			weight = authWeight(auth)
 		}
@@ -559,10 +583,14 @@ func (r *quotaRuleRuntime) pickSmooth(route string, weights map[string]int64) st
 	if r.current == nil {
 		r.current = make(map[string]map[string]int64)
 	}
+	if r.totals == nil {
+		r.totals = make(map[string]int64)
+	}
 	current := r.current[route]
 	if current == nil || len(r.current) > 4096 {
 		if len(r.current) > 4096 {
 			clear(r.current)
+			clear(r.totals)
 		}
 		current = make(map[string]int64, len(weights))
 		r.current[route] = current
@@ -575,9 +603,24 @@ func (r *quotaRuleRuntime) pickSmooth(route string, weights map[string]int64) st
 	ids := make([]string, 0, len(weights))
 	var total int64
 	for id, weight := range weights {
+		if weight <= 0 {
+			delete(current, id)
+			continue
+		}
 		ids = append(ids, id)
 		total = saturatingAddInt64(total, weight)
 	}
+
+	// Credits are measured in weight units. Preserve the rotation phase when quota
+	// data changes scale, especially when falling back from percentage weights to 1.
+	// Without rescaling, stale-data fallback can favor one account for thousands of picks.
+	if previous := r.totals[route]; previous > 0 && previous != total {
+		for id, credit := range current {
+			scaled := float64(credit) / float64(previous) * float64(total)
+			current[id] = int64(math.Round(math.Max(-float64(total), math.Min(float64(total), scaled))))
+		}
+	}
+	r.totals[route] = total
 	sort.Strings(ids)
 	best := ""
 	for _, id := range ids {

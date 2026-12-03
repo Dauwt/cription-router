@@ -98,9 +98,10 @@ func (h *Handler) GetRoutingExplainV8(c *gin.Context) {
 		return
 	}
 	h.mu.Lock()
+	window := h.cfg.Routing.QuotaWeightWindow
 	rules := append([]config.QuotaRule(nil), h.cfg.Routing.QuotaRules...)
 	h.mu.Unlock()
-	c.JSON(http.StatusOK, h.authManager.ExplainQuotaRules(rules, time.Now()))
+	h.respondRoutingExplanation(c, rules, window)
 }
 
 // PostRoutingExplainV8 explains a draft rule list without saving it.
@@ -111,9 +112,14 @@ func (h *Handler) PostRoutingExplainV8(c *gin.Context) {
 	}
 	var body struct {
 		QuotaRules []routingQuotaRule `json:"quota_rules"`
+		Window     string             `json:"quota_weight_window"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
+		return
+	}
+	if !config.ValidQuotaWeightWindow(body.Window) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid quota weight window"})
 		return
 	}
 	rules, err := h.validateQuotaRules(body.QuotaRules)
@@ -121,7 +127,7 @@ func (h *Handler) PostRoutingExplainV8(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, h.authManager.ExplainQuotaRules(rules, time.Now()))
+	h.respondRoutingExplanation(c, rules, body.Window)
 }
 
 // ---- Quota data for the scheduler ------------------------------------------------
@@ -170,7 +176,7 @@ func (h *Handler) pollQuotaForRules(ctx context.Context, now time.Time) int {
 		return 0
 	}
 	rules := manager.QuotaRules()
-	if len(rules) == 0 {
+	if len(rules) == 0 && manager.QuotaWeightWindow() == "" {
 		return 0
 	}
 	fetched := 0
@@ -182,7 +188,7 @@ func (h *Handler) pollQuotaForRules(ctx context.Context, now time.Time) int {
 			auth.AuthSourceKind() == coreauth.AuthSourceConfig || coreauth.IsPluginVirtualAuth(auth) {
 			continue
 		}
-		targeted := false
+		targeted := manager.QuotaWeightWindow() != ""
 		for _, rule := range rules {
 			if coreauth.QuotaRuleMatchesAuth(rule, auth) {
 				targeted = true
@@ -192,7 +198,11 @@ func (h *Handler) pollQuotaForRules(ctx context.Context, now time.Time) int {
 		if !targeted {
 			continue
 		}
-		if !auth.Quota.ObservedAt.IsZero() && now.Sub(auth.Quota.ObservedAt) < quotaStaleAfter && len(coreauth.PassiveQuotaWindows(auth)) > 0 {
+		// A fresh 5-hour header alone must not suppress polling for weekly distribution.
+		window := manager.QuotaWeightWindow()
+		_, distributionReason := manager.QuotaDistributionWeights(window, []*coreauth.Auth{auth}, now)
+		distributionKnown := window == "" || distributionReason == "active" || distributionReason == "no_remaining_quota"
+		if distributionKnown && !auth.Quota.ObservedAt.IsZero() && now.Sub(auth.Quota.ObservedAt) < quotaStaleAfter && len(coreauth.PassiveQuotaWindows(auth)) > 0 {
 			continue
 		}
 		if cached, ok := accountQuotaCache.get(auth.ID); ok && cached.ObservedAt != nil && now.Sub(*cached.ObservedAt) < quotaStaleAfter {
@@ -215,4 +225,25 @@ func (h *Handler) pollQuotaForRules(ctx context.Context, now time.Time) int {
 		<-done
 	}
 	return fetched
+}
+
+// respondRoutingExplanation exposes the same integer quota inputs used by selection.
+// The UI composes these with its unsaved priority and reset-rule draft.
+func (h *Handler) respondRoutingExplanation(c *gin.Context, rules []config.QuotaRule, window string) {
+	now := time.Now()
+	explanation := h.authManager.ExplainQuotaRules(rules, now)
+	weights := map[string]int64{}
+	for _, auth := range h.authManager.List() {
+		w, reason := h.authManager.QuotaDistributionWeights(window, []*coreauth.Auth{auth}, now)
+		if reason == "active" {
+			weights[auth.ID] = w[auth.ID]
+		}
+		if reason == "no_remaining_quota" {
+			weights[auth.ID] = 0
+		}
+	}
+	c.JSON(http.StatusOK, struct {
+		coreauth.QuotaRulesExplanation
+		Weights map[string]int64 `json:"quota_weights"`
+	}{explanation, weights})
 }

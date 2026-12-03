@@ -131,3 +131,28 @@ func TestRoutingV8RejectsWholeDraftOnAnyError(t *testing.T) {
 		})
 	}
 }
+
+func TestRoutingQuotaDistributionPersistence(t *testing.T) {
+	h, path, _ := newRoutingTestHandler(t)
+	for _, window := range []string{"5h", "weekly", "both", ""} {
+		rec := routingRequest(t, h, http.MethodPut, `{"quota_weight_window":"`+window+`"}`)
+		if rec.Code != 200 {
+			t.Fatalf("%d %s", rec.Code, rec.Body)
+		}
+		saved, err := config.LoadConfig(path)
+		if err != nil || saved.Routing.QuotaWeightWindow != window {
+			t.Fatalf("%v %v", saved, err)
+		}
+		rec = routingRequest(t, h, http.MethodGet, "")
+		var body map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body["quota_weight_window"] != window {
+			t.Fatal(rec.Body)
+		}
+	}
+	before, _ := os.ReadFile(path)
+	rec := routingRequest(t, h, http.MethodPut, `{"quota_weight_window":"monthly","strategy":"fill-first"}`)
+	after, _ := os.ReadFile(path)
+	if rec.Code != 400 || string(before) != string(after) {
+		t.Fatalf("invalid draft persisted: %d", rec.Code)
+	}
+}

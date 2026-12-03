@@ -1582,7 +1582,7 @@ type SessionAffinityConfig struct {
 // (see quota_rules.go) decides first; otherwise the fallback strategy picks from the top tier.
 func (s *SessionAffinitySelector) pickFresh(ctx context.Context, provider, model string, opts cliproxyexecutor.Options, available, fallbackAuths []*Auth, reservation **weightedReservation) (*Auth, error) {
 	if picker := quotaRulePickerFrom(ctx); picker != nil {
-		if picked := picker.pick(available); picked != nil {
+		if picked := picker.pick(ctx, provider, available); picked != nil {
 			return picked, nil
 		}
 	}

@@ -1,39 +1,32 @@
 import { useEffect, useMemo, useState, type DragEvent, type HTMLAttributes, type ReactNode } from "react";
 import { useBlocker } from "react-router";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, endpoints } from "../lib/api";
 import { readiness } from "../lib/accounts";
 import { getProvider } from "../lib/providers";
 import { queryKeys, quotaByAccount, useCredentials, useQuota, useNow } from "../lib/queries";
 import { boostsFrom, type RulesExplanation } from "../lib/rules";
+import { DistributionControls } from "./RoutingDistribution";
 import { QuotaRules } from "./RoutingRules";
 import {
-  applyPreset,
   computeShares,
   countChanges,
   describeRouting,
+  describeQuotaDistribution,
   diffRouting,
   draftFromServer,
   moveInOrder,
   normalizeRule,
   ordered,
-  presetFor,
   setRank,
   setWeight,
   type DraftAccount,
-  type Preset,
   type RoutingDraft,
   type RoutingSettings,
   type Share,
 } from "../lib/routing";
 import { AccountIcon } from "../components/AccountIdentity";
 import { Button, cx, ErrorText, Modal, PageHeader, SectionLabel, Segmented, Skeleton, Slider, StatusDot, Stepper, Surface, Switch, useToast } from "../components/ui";
-
-const presets: Array<{ id: Preset; title: string; hint: string }> = [
-  { id: "primary-backup", title: "Primary + backup", hint: "Use one account until it can't serve, then the next" },
-  { id: "spread", title: "Spread evenly", hint: "Rotate through every account in turn" },
-  { id: "custom", title: "Custom split", hint: "Choose how much each account gets" },
-];
 
 export function RoutingPage() {
   const queryClient = useQueryClient();
@@ -54,11 +47,11 @@ export function RoutingPage() {
   // What the draft's rules do right now, checked by the router (it holds the quota data).
   const draftRules = draft?.rules.map(normalizeRule) ?? [];
   const explain = useQuery({
-    queryKey: ["routing-explain", JSON.stringify(draftRules)],
-    queryFn: () => api<RulesExplanation>(endpoints.routingExplain, { method: "POST", body: { quota_rules: draftRules } }),
-    enabled: draftRules.length > 0,
+    queryKey: ["routing-explain", JSON.stringify(draftRules), draft?.quotaWeightWindow],
+    queryFn: () => api<RulesExplanation>(endpoints.routingExplain, { method: "POST", body: { quota_rules: draftRules, quota_weight_window: draft?.quotaWeightWindow ?? "" } }),
+    enabled: draftRules.length > 0 || !!draft?.quotaWeightWindow,
     refetchInterval: 60_000,
-    placeholderData: keepPreviousData,
+
   });
 
   // Follow server updates (polling, other tabs) while there are no local edits.
@@ -123,35 +116,17 @@ export function RoutingPage() {
     );
   }
 
-  const preset = presetFor(draft.strategy);
   const liveBoosts = draft.rules.length > 0 ? boostsFrom(explain.data) : new Map();
   const boosts = view === "now" ? liveBoosts : new Map();
-  const shares = computeShares(draft, boosts);
+  const shares = computeShares(draft, boosts, explain.data?.quota_weights);
   const quotas = quotaByAccount(quota.data);
   const statusById = new Map(credentials.data!.files.map((c) => [c.id, readiness(c, quotas.get(c.id))]));
 
   return (
     <div className="pb-24">
-      <PageHeader title="Routing" description="Every request goes to the highest-priority account that can serve its model." />
+      <PageHeader title="Routing" description="Choose the normal distribution, then adjust it with quota rules. Existing sticky chats keep their account." />
 
-      <div role="radiogroup" aria-label="Routing preset" className="mb-6 grid grid-cols-3 gap-2">
-        {presets.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            role="radio"
-            aria-checked={preset === p.id}
-            onClick={() => setDraft(applyPreset(draft, p.id))}
-            className={cx(
-              "rounded-xl p-4 text-left transition-[background-color,box-shadow] duration-150",
-              preset === p.id ? "bg-surface-2 shadow-[inset_0_0_0_1.5px_var(--color-accent)]" : "bg-surface-1 hover:bg-surface-2/70",
-            )}
-          >
-            <div className="font-serif text-[17px]">{p.title}</div>
-            <div className="mt-1 text-xs text-muted">{p.hint}</div>
-          </button>
-        ))}
-      </div>
+      <DistributionControls draft={draft} onChange={setDraft} loading={explain.isFetching} error={explain.isError ? explain.error.message : undefined} />
 
       {draft.accounts.length === 0 ? (
         <Surface className="p-6 text-sm text-muted">Connect an account first; routing decides how connected accounts share traffic.</Surface>
@@ -176,12 +151,13 @@ export function RoutingPage() {
               />
             )}
           </div>
-          {describeRouting(draft, boosts).map((line) => (
+          {describeRouting(draft, boosts, explain.data?.quota_weights).map((line) => (
             <p key={line} className="font-serif text-[16px] leading-relaxed">
               {line}
             </p>
           ))}
-          <p className="pt-1 text-xs text-dim">Accounts that are cooling down or need reconnecting are skipped until they recover.</p>
+          {describeQuotaDistribution(draft, boosts, explain.data?.quota_weights).map((line) => <p key={line} className="text-xs text-muted">{line}</p>)}
+          <p className="pt-1 text-xs text-dim">Shares are estimates for eligible accounts of each provider. Model support and cooldowns can change the serving pool.</p>
         </Surface>
       )}
 
@@ -189,7 +165,7 @@ export function RoutingPage() {
         <div>
           <div className="font-serif text-[17px]">Keep conversations on one account</div>
           <p className="mt-1 text-xs text-muted">
-            Follow-up messages go to the same account, so the provider's prompt cache is reused. Turn off to rebalance every request.
+            Distribution assigns new chats. Follow-up messages stay on their account, so longer chats can consume more quota. Turn off to distribute each request instead.
           </p>
         </div>
         <Switch

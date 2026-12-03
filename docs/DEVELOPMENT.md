@@ -55,3 +55,8 @@ install.sh, install.ps1     One-line installers
 Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yaml`. It builds the web UI once, then archives for macOS, Windows, Linux and FreeBSD. Asset names carry no version (`cription-router-<os>-<arch>`), so the installers can always use `releases/latest/download/...`. The workflow also writes `checksums.txt` and publishes `ghcr.io/dauwt/cription-router`.
 
 The installers accept `CRIPTION_ROUTER_DOWNLOAD_BASE` to install from another location, which is useful for testing a build before release.
+
+## Quota-aware routing
+
+See [Quota-aware distribution](quota-distribution.md) for the selection contract,
+quota fallback behavior, configuration, and extension points.

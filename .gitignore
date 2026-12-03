@@ -33,6 +33,7 @@ docs/*
 !docs/DEVELOPMENT.md
 !docs/management-api-v8.md
 !docs/reset-credits.md
+!docs/quota-distribution.md
 !docs/websocket-tunnel.md
 !docs/websocket-tunnel_CN.md
 AGENTS.md
