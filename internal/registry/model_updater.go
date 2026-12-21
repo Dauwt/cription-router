@@ -25,8 +25,10 @@ var modelsURLs = []string{
 var embeddedModelsJSON []byte
 
 type modelStore struct {
-	mu   sync.RWMutex
-	data *staticModelsJSON
+	mu     sync.RWMutex
+	data   *staticModelsJSON
+	claude staticModelsJSON
+	codex  staticModelsJSON
 }
 
 var modelsCatalogStore = &modelStore{}
@@ -211,7 +213,30 @@ func loadModelsFromBytes(data []byte, source string) error {
 func getModels() *staticModelsJSON {
 	modelsCatalogStore.mu.RLock()
 	defer modelsCatalogStore.mu.RUnlock()
-	return modelsCatalogStore.data
+	return modelsCatalogStore.effectiveModels()
+}
+
+// effectiveModels is called under the store lock. Published model slices are immutable.
+func (s *modelStore) effectiveModels() *staticModelsJSON {
+	if s.data == nil {
+		return nil
+	}
+	models := *s.data
+	for _, section := range []struct {
+		base     *[]*ModelInfo
+		override []*ModelInfo
+	}{
+		{&models.Claude, s.claude.Claude},
+		{&models.CodexFree, s.codex.CodexFree},
+		{&models.CodexTeam, s.codex.CodexTeam},
+		{&models.CodexPlus, s.codex.CodexPlus},
+		{&models.CodexPro, s.codex.CodexPro},
+	} {
+		if section.override != nil {
+			*section.base = section.override
+		}
+	}
+	return &models
 }
 
 func validateModelsCatalog(data *staticModelsJSON) error {

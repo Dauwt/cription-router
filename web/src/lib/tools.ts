@@ -29,10 +29,11 @@ export function toolSnippet(tool: ToolId, origin: string, key: string): Snippet 
       text: `{
   "env": {
     "ANTHROPIC_BASE_URL": "${origin}",
-    "ANTHROPIC_AUTH_TOKEN": "${key}"
+    "ANTHROPIC_AUTH_TOKEN": "${key}",
+    "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY": "1"
   }
 }`,
-      after: 'If the file already has settings, add the two lines to its "env" section. Then start Claude Code as usual. To use your own sign-in again, remove the two lines.',
+      after: 'Merge these entries into the existing "env" section, then restart Claude Code and open /model to see the router’s models.',
     };
   }
   if (tool === "codex") {

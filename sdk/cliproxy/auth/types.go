@@ -22,6 +22,7 @@ import (
 	baseauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/copilot"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/modeldiscovery"
 )
 
 // PostAuthHook defines a function that is called after an Auth record is created
@@ -73,6 +74,8 @@ type Auth struct {
 	Storage baseauth.TokenStorage `json:"-"`
 	// CopilotCatalog holds this account's discovered routes in memory only.
 	CopilotCatalog *copilot.Catalog `json:"-"`
+	// SubscriptionCatalog is the last successful first-party model discovery.
+	SubscriptionCatalog *modeldiscovery.Catalog `json:"-"`
 	// CodexRefreshPatch carries an immutable pending credential update, never configuration.
 	CodexRefreshPatch *codex.CredentialRefreshPatch `json:"-"`
 	// Label is an optional human readable label for logging.

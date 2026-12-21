@@ -8,7 +8,11 @@ describe("tool snippets", () => {
   it("fills in the router address and key", () => {
     const origin = routerOrigin({ protocol: "http:", host: "localhost:8319" });
     const claude = toolSnippet("claude", origin, key);
-    expect(JSON.parse(claude.text)).toEqual({ env: { ANTHROPIC_BASE_URL: "http://localhost:8319", ANTHROPIC_AUTH_TOKEN: key } });
+    expect(JSON.parse(claude.text)).toEqual({ env: {
+      ANTHROPIC_BASE_URL: "http://localhost:8319",
+      ANTHROPIC_AUTH_TOKEN: key,
+      CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "1",
+    } });
     const codex = toolSnippet("codex", origin, key);
     expect(codex.text).toContain('base_url = "http://localhost:8319/v1"');
     expect(codex.text).toContain(`experimental_bearer_token = "${key}"`);

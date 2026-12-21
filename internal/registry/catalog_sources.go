@@ -16,6 +16,7 @@ import (
 )
 
 const embeddedCatalogSource = "embed"
+const sharedCatalogSource = "shared"
 
 // catalogUpdater serializes source changes with publication, not network I/O.
 // Cancellation saves work; the generation check also protects against readers
@@ -64,7 +65,7 @@ func (u *catalogUpdater) configure(ctx context.Context, source string) {
 	generation := u.generation
 	go func() {
 		u.refresh(refreshCtx, source, generation)
-		if source == embeddedCatalogSource {
+		if source == embeddedCatalogSource || source == sharedCatalogSource {
 			return
 		}
 		ticker := time.NewTicker(ModelsRefreshInterval)
@@ -148,7 +149,7 @@ func (u *catalogUpdater) refreshOnDemand(ctx context.Context, fallbackSource str
 	if displaySource == "" && len(defaultURLs) > 0 {
 		displaySource = defaultURLs[0]
 	}
-	if source == "disabled" || source == embeddedCatalogSource {
+	if source == "disabled" || source == embeddedCatalogSource || source == sharedCatalogSource {
 		u.mu.Unlock()
 		return CatalogSourceStatus{
 			Source:  displaySource,
@@ -328,15 +329,14 @@ func publishCatalogBytes(data []byte) ([]string, error) {
 	if errValidate := validateModelsCatalog(&parsed); errValidate != nil {
 		return nil, errValidate
 	}
-	old := getModels()
-	if len(parsed.Meta) == 0 && old != nil {
-		parsed.Meta = old.Meta
-	}
-	changed := detectChangedProviders(old, &parsed)
 	modelsCatalogStore.mu.Lock()
+	defer modelsCatalogStore.mu.Unlock()
+	if len(parsed.Meta) == 0 && modelsCatalogStore.data != nil {
+		parsed.Meta = modelsCatalogStore.data.Meta
+	}
+	old := modelsCatalogStore.effectiveModels()
 	modelsCatalogStore.data = &parsed
-	modelsCatalogStore.mu.Unlock()
-	return changed, nil
+	return detectChangedProviders(old, modelsCatalogStore.effectiveModels()), nil
 }
 
 func dynamicCatalogFetcherWithSource(embedded []byte, urls *[]string, validate func([]byte) error) func(context.Context, string) ([]byte, string, error) {
@@ -353,6 +353,64 @@ var generalCatalogUpdater = &catalogUpdater{
 	fetchWithSource: dynamicCatalogFetcherWithSource(embeddedModelsJSON, &modelsURLs, validateCatalogBytes),
 	publish:         publishCatalogBytes,
 }
+var claudeCatalogUpdater = newRoutingCatalogUpdater("claude", &modelsCatalogStore.claude)
+var codexRoutingCatalogUpdater = newRoutingCatalogUpdater("codex", &modelsCatalogStore.codex)
+
+func newRoutingCatalogUpdater(provider string, target *staticModelsJSON) *catalogUpdater {
+	return &catalogUpdater{
+		fetch: func(ctx context.Context, source string) ([]byte, error) {
+			if source == sharedCatalogSource {
+				return nil, nil
+			}
+			ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			defer cancel()
+			return readCatalogSource(ctx, source)
+		},
+		publish: func(data []byte) ([]string, error) {
+			var catalog staticModelsJSON
+			if data != nil {
+				var err error
+				catalog, err = parseRoutingCatalog(provider, data)
+				if err != nil {
+					return nil, err
+				}
+			}
+			modelsCatalogStore.mu.Lock()
+			defer modelsCatalogStore.mu.Unlock()
+			old := modelsCatalogStore.effectiveModels()
+			*target = catalog
+			return detectChangedProviders(old, modelsCatalogStore.effectiveModels()), nil
+		},
+	}
+}
+
+func parseRoutingCatalog(provider string, data []byte) (staticModelsJSON, error) {
+	var catalog staticModelsJSON
+	if err := json.Unmarshal(data, &catalog); err != nil {
+		return catalog, err
+	}
+	sections := map[string][]*ModelInfo{"claude": catalog.Claude}
+	if provider == "codex" {
+		sections = map[string][]*ModelInfo{
+			"codex-free": catalog.CodexFree, "codex-team": catalog.CodexTeam,
+			"codex-plus": catalog.CodexPlus, "codex-pro": catalog.CodexPro,
+		}
+	}
+	found := false
+	for name, models := range sections {
+		if models != nil {
+			found = true
+			if err := validateModelSection(name, models); err != nil {
+				return catalog, err
+			}
+		}
+	}
+	if !found {
+		return catalog, fmt.Errorf("catalog has no %s model sections", provider)
+	}
+	return catalog, nil
+}
+
 var codexCatalogUpdater = &catalogUpdater{
 	fetchWithSource: dynamicCatalogFetcherWithSource(embeddedCodexClientModelsJSON, &codexClientModelsURLs, ValidateCodexClientModelsJSON),
 	publish: func(data []byte) ([]string, error) {
@@ -385,6 +443,14 @@ func SetLocalModelCatalogs(local bool) {
 	catalogRuntime.Lock()
 	defer catalogRuntime.Unlock()
 	catalogRuntime.local = local
+}
+
+// LocalModelCatalogs reports whether automatic network discovery is disabled
+// by the process's local catalog mode.
+func LocalModelCatalogs() bool {
+	catalogRuntime.Lock()
+	defer catalogRuntime.Unlock()
+	return catalogRuntime.local
 }
 
 // StartModelCatalogUpdaters binds process-wide readers to the service lifetime.
@@ -436,55 +502,54 @@ func RefreshModelCatalogsWithPolicy(ctx context.Context, fallbackSources Catalog
 	catalogRuntime.Unlock()
 
 	effectiveFallback := effectiveCatalogSources(fallbackSources, local, fallbackHome)
-	var (
-		generalStatus CatalogSourceStatus
-		codexStatus   CatalogSourceStatus
-		devinStatus   CatalogSourceStatus
-		errGeneral    error
-		errCodex      error
-		errDevin      error
-		wg            sync.WaitGroup
-	)
-	wg.Add(3)
-	go func() {
-		defer wg.Done()
-		generalStatus, errGeneral = generalCatalogUpdater.refreshOnDemand(ctx, effectiveFallback.Catalog, modelsURLs)
-	}()
-	go func() {
-		defer wg.Done()
-		codexStatus, errCodex = codexCatalogUpdater.refreshOnDemand(ctx, effectiveFallback.CodexCatalog, codexClientModelsURLs)
-	}()
-	go func() {
-		defer wg.Done()
-		devinStatus, errDevin = devinCatalogUpdater.refreshOnDemand(ctx, effectiveFallback.DevinCatalog, devinModelsURLs)
-	}()
+	jobs := []struct {
+		name        string
+		source      string
+		defaultURLs []string
+		updater     *catalogUpdater
+		status      CatalogSourceStatus
+		err         error
+	}{
+		{name: "catalog", source: effectiveFallback.Catalog, defaultURLs: modelsURLs, updater: generalCatalogUpdater},
+		{name: "claude-catalog", source: effectiveFallback.ClaudeCatalog, updater: claudeCatalogUpdater},
+		{name: "codex-routing-catalog", source: effectiveFallback.CodexRoutingCatalog, updater: codexRoutingCatalogUpdater},
+		{name: "codex-catalog", source: effectiveFallback.CodexCatalog, defaultURLs: codexClientModelsURLs, updater: codexCatalogUpdater},
+		{name: "devin-catalog", source: effectiveFallback.DevinCatalog, defaultURLs: devinModelsURLs, updater: devinCatalogUpdater},
+	}
+	var wg sync.WaitGroup
+	wg.Add(len(jobs))
+	for i := range jobs {
+		job := &jobs[i]
+		go func() {
+			defer wg.Done()
+			job.status, job.err = job.updater.refreshOnDemand(ctx, job.source, job.defaultURLs)
+		}()
+	}
 	wg.Wait()
 
-	var changed []string
-	changed = mergeProviderNames(changed, generalStatus.ChangedProviders)
-	changed = mergeProviderNames(changed, codexStatus.ChangedProviders)
-	changed = mergeProviderNames(changed, devinStatus.ChangedProviders)
-	if changed == nil {
-		changed = []string{}
+	changed := []string{}
+	catalogs := make(map[string]CatalogSourceStatus, len(jobs))
+	var refreshErrors []error
+	for _, job := range jobs {
+		catalogs[job.name] = job.status
+		changed = mergeProviderNames(changed, job.status.ChangedProviders)
+		refreshErrors = append(refreshErrors, job.err)
 	}
-
 	result := CatalogRefreshResult{
-		Catalog:      generalStatus.Source,
-		CodexCatalog: codexStatus.Source,
-		DevinCatalog: devinStatus.Source,
+		Catalog:      catalogs["catalog"].Source,
+		CodexCatalog: catalogs["codex-catalog"].Source,
+		DevinCatalog: catalogs["devin-catalog"].Source,
 		Sources: CatalogSources{
-			Catalog:      generalStatus.Source,
-			CodexCatalog: codexStatus.Source,
-			DevinCatalog: devinStatus.Source,
+			Catalog:             catalogs["catalog"].Source,
+			ClaudeCatalog:       catalogs["claude-catalog"].Source,
+			CodexRoutingCatalog: catalogs["codex-routing-catalog"].Source,
+			CodexCatalog:        catalogs["codex-catalog"].Source,
+			DevinCatalog:        catalogs["devin-catalog"].Source,
 		},
-		Catalogs: map[string]CatalogSourceStatus{
-			"catalog":       generalStatus,
-			"codex-catalog": codexStatus,
-			"devin-catalog": devinStatus,
-		},
+		Catalogs:         catalogs,
 		ChangedProviders: changed,
 	}
-	return result, errors.Join(errGeneral, errCodex, errDevin)
+	return result, errors.Join(refreshErrors...)
 }
 
 func configureCatalogs(ctx context.Context, sources CatalogSources, local, home bool) {
@@ -494,6 +559,8 @@ func configureCatalogs(ctx context.Context, sources CatalogSources, local, home 
 	}
 	sources = effectiveCatalogSources(sources, local, home)
 	generalCatalogUpdater.configure(ctx, sources.Catalog)
+	claudeCatalogUpdater.configure(ctx, sources.ClaudeCatalog)
+	codexRoutingCatalogUpdater.configure(ctx, sources.CodexRoutingCatalog)
 	codexCatalogUpdater.configure(ctx, sources.CodexCatalog)
 	devinCatalogUpdater.configure(ctx, sources.DevinCatalog)
 }
@@ -505,13 +572,20 @@ func effectiveCatalogSources(sources CatalogSources, local, home bool) CatalogSo
 		}
 		return source
 	}
-	general := selectSource(sources.Catalog)
-	devin := selectSource(sources.DevinCatalog)
-	if home {
-		general = "disabled"
-		devin = "disabled"
+	sources.Catalog = selectSource(sources.Catalog)
+	sources.CodexCatalog = selectSource(sources.CodexCatalog)
+	sources.DevinCatalog = selectSource(sources.DevinCatalog)
+	if sources.ClaudeCatalog == "" || home {
+		sources.ClaudeCatalog = sharedCatalogSource
 	}
-	return CatalogSources{Catalog: general, CodexCatalog: selectSource(sources.CodexCatalog), DevinCatalog: devin}
+	if sources.CodexRoutingCatalog == "" || home {
+		sources.CodexRoutingCatalog = sharedCatalogSource
+	}
+	if home {
+		sources.Catalog = "disabled"
+		sources.DevinCatalog = "disabled"
+	}
+	return sources
 }
 
 func validateDevinCatalogBytes(data []byte) error {

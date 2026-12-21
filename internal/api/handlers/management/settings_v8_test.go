@@ -47,22 +47,30 @@ func TestSettingsV8PatchSavesAndValidates(t *testing.T) {
 	h, path := newSettingsHandler(t, "")
 
 	rec := settingsCall(t, h, http.MethodPatch, "/v8/management/settings",
-		`{"api_keys":["  sk-client-0001 ",""],"proxy_url":"socks5://127.0.0.1:1080","request_retry":3,"allow_remote":true,"debug":true}`)
+		`{"api_keys":["  sk-client-0001 ",""],"proxy_url":"socks5://127.0.0.1:1080","request_retry":3,"allow_remote":true,"debug":true,"claude_catalog":" https://example.com/claude.json ","codex_routing_catalog":"/catalogs/codex.json"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("patch: %d %s", rec.Code, rec.Body)
 	}
 	saved, _ := os.ReadFile(path)
-	for _, want := range []string{"# settings test", "sk-client-0001", "socks5://127.0.0.1:1080", "request-retry: 3", "allow-remote: true", "debug: true"} {
+	for _, want := range []string{
+		"# settings test", "sk-client-0001", "socks5://127.0.0.1:1080", "request-retry: 3", "allow-remote: true", "debug: true",
+		"claude-catalog: https://example.com/claude.json", "codex-routing-catalog: /catalogs/codex.json",
+	} {
 		if !strings.Contains(string(saved), want) {
 			t.Errorf("config.yaml missing %q:\n%s", want, saved)
 		}
 	}
-	if got := settingsCall(t, h, http.MethodGet, "/v8/management/settings", ""); !strings.Contains(got.Body.String(), `"api_keys":["sk-client-0001"]`) {
-		t.Fatalf("get: %s", got.Body)
+	got := settingsCall(t, h, http.MethodGet, "/v8/management/settings", "").Body.String()
+	for _, want := range []string{`"api_keys":["sk-client-0001"]`, `"claude_catalog":"https://example.com/claude.json"`, `"codex_routing_catalog":"/catalogs/codex.json"`} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("get missing %s: %s", want, got)
+		}
 	}
 
 	for _, bad := range []string{
 		`{"proxy_url":"ftp://example.com"}`,
+		`{"claude_catalog":"file:///catalogs/models.json"}`,
+		`{"codex_routing_catalog":"relative.json"}`,
 		`{"request_retry":-1}`,
 		`{"max_retry_interval":99999}`,
 		`{"api_keys":["short"]}`,

@@ -10,13 +10,21 @@
 config-version: 8
 
 # Optional model catalog sources: http(s) URLs or absolute local file paths.
+# Claude and Codex OAuth accounts normally discover models from their provider.
+# A provider routing catalog overrides discovery for that provider.
 # Each explicit source overrides --local-model; otherwise --local-model uses
 # embedded catalogs, and normal mode uses the official remote sources.
 # Failed refreshes retain the last valid catalog; custom sources never fall back
 # to official URLs. Files and URLs are refreshed every 3 hours and on source changes.
-# Home mode never loads the general catalog, even when explicitly configured.
+# Home mode skips the shared and provider routing catalogs.
 models:
   catalog: ""
+  # Override Claude discovery with the claude section of a models.json catalog.
+  claude-catalog: ""
+  # Override Codex discovery with plan sections (codex-free/team/plus/pro).
+  # Omitted plans still use the shared catalog.
+  codex-routing-catalog: ""
+  # Codex client display and capability metadata.
   codex-catalog: ""
   devin-catalog: ""
 
