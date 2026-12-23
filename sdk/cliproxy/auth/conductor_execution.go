@@ -1231,6 +1231,7 @@ func unwrapBootstrapSyncError(err error) error {
 }
 
 func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, maxRetryCredentials int, retryRound int, defaultRequestRetry int) (cliproxyexecutor.Response, error) {
+	defer updateInFlightScopeCredential(ctx, "")
 	if len(providers) == 0 {
 		return cliproxyexecutor.Response{}, &Error{Code: "provider_not_found", Message: "no provider supplied"}
 	}
@@ -1275,9 +1276,11 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 			pickOpts = withHomeAuthCount(pickOpts, homeAuthCount)
 			pickOpts = withHomeExcludedAuthIDs(pickOpts, tried)
 		}
+		updateInFlightScopeCredential(ctx, "")
 		auth, executor, provider, errPick := m.pickNextMixed(ctx, providers, routeModel, pickOpts, tried)
 		if errPick == nil {
 			updateInFlightScopeProvider(ctx, provider)
+			updateInFlightScopeCredential(ctx, auth.ID)
 		}
 		if errPick != nil {
 			if shouldReturnLastErrorOnPickFailure(homeMode, lastErr, errPick) {
@@ -1534,6 +1537,7 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 }
 
 func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, maxRetryCredentials int, retryRound int, defaultRequestRetry int) (cliproxyexecutor.Response, error) {
+	defer updateInFlightScopeCredential(ctx, "")
 	if len(providers) == 0 {
 		return cliproxyexecutor.Response{}, &Error{Code: "provider_not_found", Message: "no provider supplied"}
 	}
@@ -1578,9 +1582,11 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 			pickOpts = withHomeAuthCount(pickOpts, homeAuthCount)
 			pickOpts = withHomeExcludedAuthIDs(pickOpts, tried)
 		}
+		updateInFlightScopeCredential(ctx, "")
 		auth, executor, provider, errPick := m.pickNextMixed(ctx, providers, routeModel, pickOpts, tried)
 		if errPick == nil {
 			updateInFlightScopeProvider(ctx, provider)
+			updateInFlightScopeCredential(ctx, auth.ID)
 		}
 		if errPick != nil {
 			if shouldReturnLastErrorOnPickFailure(homeMode, lastErr, errPick) {
@@ -1841,7 +1847,12 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 	}
 }
 
-func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, maxRetryCredentials int, homeRetryLimit *int, retryRound int, defaultRequestRetry int) (*cliproxyexecutor.StreamResult, error) {
+func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, maxRetryCredentials int, homeRetryLimit *int, retryRound int, defaultRequestRetry int) (result *cliproxyexecutor.StreamResult, err error) {
+	defer func() {
+		if result == nil || err != nil {
+			updateInFlightScopeCredential(ctx, "")
+		}
+	}()
 	if len(providers) == 0 {
 		return nil, &Error{Code: "provider_not_found", Message: "no provider supplied"}
 	}
@@ -1903,6 +1914,7 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 			pickOpts = withHomeExcludedAuthIDs(pickOpts, homeExcludedAuthIDs)
 		}
 
+		updateInFlightScopeCredential(ctx, "")
 		var selection *HomeDispatchSelection
 		var auth *Auth
 		var executor ProviderExecutor
@@ -1919,6 +1931,7 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 			auth, executor, provider, errPick = m.pickNextMixed(ctx, providers, routeModel, pickOpts, tried)
 			if errPick == nil {
 				updateInFlightScopeProvider(ctx, provider)
+				updateInFlightScopeCredential(ctx, auth.ID)
 			}
 		}
 		if errPick != nil {

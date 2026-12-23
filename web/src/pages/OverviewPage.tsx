@@ -7,9 +7,10 @@ import { assignSeries, bucketTitle, chartValues, tickLabel } from "../lib/activi
 import { useConnect } from "../lib/connect";
 import { formatCount, formatUntil } from "../lib/format";
 import { attentionItems, headline, topAccounts, trafficShares, type AttentionItem } from "../lib/overview";
-import { quotaByAccount, useCredentials, useNow, useQuota, useUsageHistory, type UsageRange } from "../lib/queries";
+import { quotaByAccount, useAccountActivity, useCredentials, useNow, useQuota, useUsageHistory, type UsageRange } from "../lib/queries";
 import { normalizeStrategy, presetFor, presetTitles, type RoutingSettings } from "../lib/routing";
 import { AccountIcon } from "../components/AccountIdentity";
+import { AccountActivity } from "../components/AccountActivity";
 import { AccountStatus } from "../components/AccountStatus";
 import { accountRowHeight, quotaMiniWidth, QuotaMiniBars } from "../components/QuotaWindows";
 import { UpcomingResets } from "../components/ResetCalendar";
@@ -21,6 +22,7 @@ const TOP_ACCOUNTS = 5;
 
 export function OverviewPage() {
   const credentials = useCredentials();
+  const activity = useAccountActivity();
   const quota = useQuota();
   const day = useUsageHistory("24h");
   const routing = useQuery({ queryKey: ["routing"], queryFn: () => api<RoutingSettings>(endpoints.routing) });
@@ -87,7 +89,7 @@ export function OverviewPage() {
 
       <div className="overview-panels">
         <div className="overview-summary">
-          <AccountsPanel accounts={accounts} quotas={quotas} shares={shares} />
+          <AccountsPanel activity={activity} accounts={accounts} quotas={quotas} shares={shares} />
           <AttentionPanel items={items} now={now} />
         </div>
 
@@ -99,7 +101,7 @@ export function OverviewPage() {
   );
 }
 
-export function AccountsPanel({ accounts, quotas, shares }: { accounts: Credential[]; quotas: Map<string, AccountQuota>; shares: Map<string, number> }) {
+export function AccountsPanel({ accounts, quotas, shares, activity }: { activity?: Record<string, number>; accounts: Credential[]; quotas: Map<string, AccountQuota>; shares: Map<string, number> }) {
   const top = topAccounts(accounts, shares, TOP_ACCOUNTS);
   const rowHeight = accountRowHeight(top.map((account) => quotas.get(account.id)));
   const columns = `32px minmax(0, 1fr) ${quotaMiniWidth(90)}px 44px`;
@@ -125,7 +127,10 @@ export function AccountsPanel({ accounts, quotas, shares }: { accounts: Credenti
                 >
                   <AccountIcon account={account} size={32} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-serif text-[16px]">{accountName(account, accounts)}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate font-serif text-[16px]">{accountName(account, accounts)}</span>
+                      <AccountActivity count={activity?.[account.id]} />
+                    </span>
                     <AccountStatus account={account} quota={quotas.get(account.id)} className="text-[11px]" />
                   </span>
                   <QuotaMiniBars quota={quotas.get(account.id)} barWidth={90} className="shrink-0" />

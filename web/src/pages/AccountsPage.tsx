@@ -4,8 +4,9 @@ import { api, endpoints, type Credential } from "../lib/api";
 import { accountName, groupByProvider } from "../lib/accounts";
 import { useConnect } from "../lib/connect";
 import { getProvider } from "../lib/providers";
-import { quotaByAccount, queryKeys, useCredentials, useQuota } from "../lib/queries";
+import { quotaByAccount, queryKeys, useAccountActivity, useCredentials, useQuota } from "../lib/queries";
 import type { AccountQuota } from "../lib/api";
+import { AccountActivity } from "../components/AccountActivity";
 import { AccountStatus } from "../components/AccountStatus";
 import { accountRowHeight, QuotaMiniBars } from "../components/QuotaWindows";
 import { AccountDrawer } from "../components/AccountDrawer";
@@ -19,6 +20,7 @@ export function AccountsPage() {
   const { connect } = useConnect();
   const credentials = useCredentials();
   const quota = useQuota();
+  const activity = useAccountActivity();
   const quotas = quotaByAccount(quota.data);
   const accounts = credentials.data?.files ?? [];
   // The open drawer lives in the URL (?account=<id>) so other pages can link straight to an account.
@@ -55,7 +57,7 @@ export function AccountsPage() {
     <>
       <PageHeader
         title="Accounts"
-        description={credentials.data ? `${accounts.length} connected · ${active} receiving traffic` : undefined}
+        description={credentials.data ? `${accounts.length} connected · ${active} enabled` : undefined}
         actions={<Button onClick={() => connect()}>+ Connect account</Button>}
       />
 
@@ -77,6 +79,7 @@ export function AccountsPage() {
                 <AccountRow
                   key={account.id}
                   account={account}
+                  activeRequests={activity?.[account.id]}
                   name={accountName(account, accounts)}
                   quota={quotas.get(account.id)}
                   height={rowHeight}
@@ -91,7 +94,7 @@ export function AccountsPage() {
         ))}
       </div>
 
-      <AccountDrawer account={selected} accounts={accounts} quota={selected ? quotas.get(selected.id) : undefined} onClose={() => setSelectedId(null)} />
+      <AccountDrawer activeRequests={selected ? activity?.[selected.id] : undefined} account={selected} accounts={accounts} quota={selected ? quotas.get(selected.id) : undefined} onClose={() => setSelectedId(null)} />
     </>
   );
 }
@@ -99,6 +102,7 @@ export function AccountsPage() {
 export function AccountRow({
   account,
   name,
+  activeRequests,
   quota,
   height,
   selected,
@@ -108,6 +112,7 @@ export function AccountRow({
 }: {
   account: Credential;
   name: string;
+  activeRequests?: number;
   quota?: AccountQuota;
   height: number;
   selected: boolean;
@@ -127,7 +132,10 @@ export function AccountRow({
       <AccountIcon account={account} size={40} />
       {/* The name is the keyboard-accessible way to open the drawer; the whole row is clickable too. */}
       <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left focus-visible:outline-offset-4">
-        <span className="block truncate font-serif text-[17px]">{name}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-serif text-[17px]">{name}</span>
+          <AccountActivity count={activeRequests} />
+        </span>
         <AccountStatus account={account} quota={quota} className="mt-0.5" />
       </button>
       <QuotaMiniBars quota={quota} className="shrink-0" />

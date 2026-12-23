@@ -12,6 +12,7 @@ import { mainWindows } from "../lib/quota";
 import { ResetCreditsRow } from "./ResetCredits";
 import { QuotaWindowRow } from "./QuotaWindows";
 import { rankOf } from "../lib/routing";
+import { AccountActivity } from "./AccountActivity";
 import { AccountIcon } from "./AccountIdentity";
 import { AccountAppearanceEditor } from "./AccountAppearanceEditor";
 import { Button, cx, Drawer, ErrorText, Input, Modal, Spinner, StatusDot, useToast } from "./ui";
@@ -21,8 +22,10 @@ export function AccountDrawer({
   accounts,
   quota,
   onClose,
+  activeRequests,
 }: {
   account: Credential | null;
+  activeRequests?: number;
   accounts: Credential[];
   quota?: AccountQuota;
   onClose: () => void;
@@ -47,12 +50,12 @@ export function AccountDrawer({
       }
       description={shown ? `${getProvider(shown.provider).name} account details` : undefined}
     >
-      {shown && <DrawerBody key={shown.id} account={shown} accounts={accounts} quota={account ? quota : undefined} onClose={onClose} />}
+      {shown && <DrawerBody activeRequests={account ? activeRequests : undefined} key={shown.id} account={shown} accounts={accounts} quota={account ? quota : undefined} onClose={onClose} />}
     </Drawer>
   );
 }
 
-function DrawerBody(props: { account: Credential; accounts: Credential[]; quota?: AccountQuota; onClose: () => void }) {
+function DrawerBody(props: { activeRequests?: number; account: Credential; accounts: Credential[]; quota?: AccountQuota; onClose: () => void }) {
   const [tab, setTab] = useState<"details" | "appearance">("details");
   return <>
     <div role="group" aria-label="Account section" className="flex rounded-lg bg-canvas p-1">
@@ -62,7 +65,7 @@ function DrawerBody(props: { account: Credential; accounts: Credential[]; quota?
   </>;
 }
 
-function AccountDetails({ account, accounts, quota, onClose }: { account: Credential; accounts: Credential[]; quota?: AccountQuota; onClose: () => void }) {
+function AccountDetails({ account, accounts, quota, onClose, activeRequests }: { activeRequests?: number; account: Credential; accounts: Credential[]; quota?: AccountQuota; onClose: () => void }) {
   const connect = useConnect();
   // The connect modal is its own dialog; close the drawer first so the two don't compete for focus.
   const reconnect = (target: Credential) => {
@@ -111,6 +114,7 @@ function AccountDetails({ account, accounts, quota, onClose }: { account: Creden
             {state.label}
           </span>
         </Row>
+        {activeRequests !== undefined ? <Row label="Activity"><AccountActivity count={activeRequests} /></Row> : null}
         <Row label="Routing">
           Priority {rankOf(account, accounts)}
           {rankOf(account, accounts) === 1 && <span className="text-muted"> (preferred)</span>}

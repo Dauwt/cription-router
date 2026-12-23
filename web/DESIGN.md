@@ -181,3 +181,33 @@ meters retain their status colors. Every connected account now gets its own
 chart series, including the seventh and later accounts. Deleted accounts'
 history is grouped as Removed accounts with a neutral color. This replaces the
 older provider colors and the chart's positional six-account color assignment.
+
+## Live account activity
+
+Accounts and Overview show a shared, static terracotta "In use" badge next to
+the account name. The details drawer shows the same badge. Readiness, quota,
+and the enabled switch remain separate. An account switched off can still be
+finishing an existing request.
+
+The badge stays visible throughout a request, including streaming and waiting
+for the next chunk, and for 60 seconds after completion or cancellation. This
+bridges pauses between agent tool calls. The tooltip distinguishes requests in
+progress from recent use, and concurrent counts only include live requests.
+A new request renews only that account's grace period. This is recent activity,
+not proof that a client session is still connected.
+
+A single shared query polls the authenticated in-flight endpoint once per second
+while the page is visible. Failed or five-second-old observations hide the badge.
+The server records completion deadlines so even requests that finish between
+polls appear on the next poll. Polling does not renew activity. The browser uses
+elapsed time since the server observation to avoid clock skew.
+
+The API's `by_credential` counts and `recent_by_credential` deadlines use IDs from
+the credential list. Standalone activity follows the existing request scope
+through selection, retries, and stream completion or cancellation. Retry waits
+have no live account attribution. Home activity uses its existing execution
+registry. Grace deadlines share a bounded transient recorder and are pruned on
+writes and reads. Nothing is written to credential files.
+
+All activity belongs to the router handling the request. A dev instance copied
+from another router has its accounts and history, but observes its own traffic.

@@ -116,6 +116,14 @@ export type Credential = {
   refresh_error?: { code?: string; message?: string; http_status?: number };
 };
 
+/** Local requests currently assigned to each account, including open streams. */
+export type AccountActivity = {
+  by_credential: Record<string, number>;
+  /** Optional for compatibility with routers that only report requests in progress. */
+  observed_at?: string;
+  recent_by_credential?: Record<string, string>;
+};
+
 export type CredentialList = { observed_at: string; files: Credential[] };
 
 export type ServerInfo = {
@@ -133,6 +141,7 @@ export const endpoints = {
   serverInfo: "/v8/management/server/info",
   latestVersion: "/v8/management/server/latest-version",
   credentials: "/v8/management/credentials",
+  accountActivity: "/v8/management/observability/requests/in-flight",
   credentialStatus: "/v8/management/credentials/status",
   credentialFields: "/v8/management/credentials/fields",
   credentialModels: "/v8/management/credentials/models",

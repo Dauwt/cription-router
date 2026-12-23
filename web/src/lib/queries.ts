@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { accountActivityCounts } from "./accountActivity";
 import { needsSignIn } from "./accounts";
 import { normalizeUsageCounts } from "./activity";
-import { api, endpoints, type AccountQuota, type Credential, type CredentialList, type QuotaList, type ServerInfo, type UsageHistory } from "./api";
+import { api, endpoints, type AccountActivity, type AccountQuota, type Credential, type CredentialList, type QuotaList, type ServerInfo, type UsageHistory } from "./api";
 
 export const queryKeys = {
+  accountActivity: ["account-activity"] as const,
   credentials: ["credentials"] as const,
   serverInfo: ["server-info"] as const,
   quota: ["quota"] as const,
@@ -88,4 +90,19 @@ export function normalizeUsageHistory(history: UsageHistory): UsageHistory {
     buckets: history.buckets ?? [],
     accounts: (history.accounts ?? []).map((a) => ({ ...a, total: normalizeUsageCounts(a.total), buckets: (a.buckets ?? []).map(normalizeUsageCounts) })),
   };
+}
+
+/** One shared poll per visible page; never keep showing stale activity as live. */
+export function useAccountActivity() {
+  const query = useQuery({
+    queryKey: queryKeys.accountActivity,
+    queryFn: () => api<AccountActivity>(endpoints.accountActivity),
+    refetchInterval: 1_000,
+    staleTime: 500,
+    retry: false,
+  });
+  const now = useNow(1_000);
+  return !query.isError && query.data && now - query.dataUpdatedAt < 5_000
+    ? accountActivityCounts(query.data, now - query.dataUpdatedAt)
+    : undefined;
 }

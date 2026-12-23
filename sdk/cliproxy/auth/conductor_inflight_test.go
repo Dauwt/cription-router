@@ -11,6 +11,7 @@ import (
 
 	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executionregistry"
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
 )
 
@@ -130,6 +131,9 @@ func TestManager_InFlightSnapshot_NonStreaming(t *testing.T) {
 
 	<-executor.entered
 	snapshot := waitForInFlightCount(t, m, 1)
+	if snapshot.ByCredential["auth-inflight-1"] != 1 {
+		t.Fatalf("account activity = %v", snapshot.ByCredential)
+	}
 	if snapshot.ByProvider[executor.Identifier()] != 1 {
 		t.Fatalf("by_provider[%q] = %d, want 1 (snapshot: %+v)", executor.Identifier(), snapshot.ByProvider[executor.Identifier()], snapshot)
 	}
@@ -142,6 +146,9 @@ func TestManager_InFlightSnapshot_NonStreaming(t *testing.T) {
 		t.Fatalf("Execute() error = %v", errExec)
 	}
 	waitForInFlightCount(t, m, 0)
+	if until := m.InFlightSnapshot().RecentByCredential["auth-inflight-1"]; !until.After(time.Now()) {
+		t.Fatal("short request lost its grace period")
+	}
 }
 
 // TestManager_InFlightSnapshot_Streaming verifies that a long-lived streaming
@@ -174,6 +181,9 @@ func TestManager_InFlightSnapshot_Streaming(t *testing.T) {
 	}
 
 	waitForInFlightCount(t, m, 1)
+	if counts := m.CredentialInFlightSnapshot(); counts["auth-inflight-stream-1"] != 1 {
+		t.Fatalf("stream activity = %v", counts)
+	}
 
 	chunks <- cliproxyexecutor.StreamChunk{Payload: []byte("data: hello\n\n")}
 	if chunk, ok := <-result.Chunks; !ok || len(chunk.Payload) == 0 {
@@ -187,6 +197,9 @@ func TestManager_InFlightSnapshot_Streaming(t *testing.T) {
 	for range result.Chunks {
 	}
 	waitForInFlightCount(t, m, 0)
+	if until := m.InFlightSnapshot().RecentByCredential["auth-inflight-stream-1"]; !until.After(time.Now()) {
+		t.Fatal("stream completion lost its grace period")
+	}
 }
 
 // TestManager_InFlightSnapshot_DisabledInHomeMode verifies that the standalone
@@ -405,5 +418,60 @@ func TestManager_InFlightSnapshot_StreamCancelBeforeConsume(t *testing.T) {
 
 	close(chunks)
 	for range result.Chunks {
+	}
+}
+
+func TestCredentialInFlightSnapshotAttribution(t *testing.T) {
+	m := NewManager(nil, nil, nil)
+	first := m.beginInFlight("codex")
+	second := m.beginInFlight("codex")
+	first.setCredential("a")
+	second.setCredential("a")
+	frozen := m.CredentialInFlightSnapshot()
+	if frozen["a"] != 2 {
+		t.Fatalf("concurrent requests = %v", frozen)
+	}
+	first.setCredential("b")
+	if counts := m.CredentialInFlightSnapshot(); counts["a"] != 1 || counts["b"] != 1 {
+		t.Fatalf("reattribution = %v", counts)
+	}
+	first.setCredential("")
+	if counts := m.CredentialInFlightSnapshot(); counts["b"] != 0 {
+		t.Fatalf("retry wait = %v", counts)
+	}
+	first.end()
+	first.end()
+	second.end()
+	second.setCredential("a")
+	if counts := m.CredentialInFlightSnapshot(); len(counts) != 0 {
+		t.Fatalf("completed requests = %v", counts)
+	}
+	if frozen["a"] != 2 {
+		t.Fatal("snapshot was mutated")
+	}
+}
+
+func TestCredentialInFlightSnapshotHome(t *testing.T) {
+	m := NewManager(nil, nil, nil)
+	m.SetConfigSnapshot(&internalconfig.Config{Home: internalconfig.HomeConfig{Enabled: true}})
+	r := executionregistry.New()
+	m.PublishHomeDispatch(homeExecutionDispatcher{}, r, 1)
+	pending, err := r.BeginDispatch()
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope, err := r.Install(pending, executionregistry.ScopeSpec{CredentialID: "home-account"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counts := m.CredentialInFlightSnapshot(); counts["home-account"] != 1 {
+		t.Fatalf("home activity = %v", counts)
+	}
+	scope.End("completed")
+	if until := m.RecentCredentialActivity()["home-account"]; !until.After(time.Now()) {
+		t.Fatal("home completion lost its grace period")
+	}
+	if counts := m.CredentialInFlightSnapshot(); len(counts) != 0 {
+		t.Fatalf("completed home activity = %v", counts)
 	}
 }

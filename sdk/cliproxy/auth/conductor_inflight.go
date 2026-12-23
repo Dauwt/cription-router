@@ -5,20 +5,24 @@ import (
 	"sync"
 	"time"
 
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/accountactivity"
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
 )
 
 // InFlightSnapshot is an immutable view of standalone in-flight executions.
 type InFlightSnapshot struct {
-	InFlight        int64
-	OldestStartedAt time.Time
-	ByProvider      map[string]int64
+	InFlight           int64
+	OldestStartedAt    time.Time
+	ByProvider         map[string]int64
+	ByCredential       map[string]int64
+	RecentByCredential map[string]time.Time
 }
 
 // inFlightTracker counts in-flight local executions for standalone instances.
 // It stays disabled while Home mode is active because the execution registry
 // already tracks Home-dispatched executions for that lifetime.
 type inFlightTracker struct {
+	recent         accountactivity.Recent
 	mu             sync.Mutex
 	count          int64
 	oldestStarted  time.Time
@@ -35,9 +39,10 @@ func newInFlightTracker() *inFlightTracker {
 
 // inFlightScope represents one tracked execution until its end is called.
 type inFlightScope struct {
-	tracker  *inFlightTracker
-	provider string
-	done     sync.Once
+	tracker      *inFlightTracker
+	provider     string
+	credentialID string
+	done         sync.Once
 }
 
 // setProvider updates the provider attribution of an in-flight scope without
@@ -61,6 +66,30 @@ func (s *inFlightScope) setProvider(provider string) {
 	t.byProvider[provider]++
 }
 
+// setCredential attributes a request to its current account. An empty ID clears
+// attribution between attempts, so retry waits do not mark an account as busy.
+func (s *inFlightScope) setCredential(id string) {
+	if s == nil || s.tracker == nil {
+		return
+	}
+	s.tracker.mu.Lock()
+	defer s.tracker.mu.Unlock()
+	if _, ok := s.tracker.inflightScopes[s]; ok {
+		if s.credentialID != id {
+			s.tracker.recent.Touch(s.credentialID, time.Now())
+		}
+		s.credentialID = id
+	}
+}
+
+func updateInFlightScopeCredential(ctx context.Context, id string) {
+	if ctx == nil {
+		return
+	}
+	scope, _ := ctx.Value(inFlightScopeContextKey{}).(*inFlightScope)
+	scope.setCredential(id)
+}
+
 // end releases the scope exactly once.
 func (s *inFlightScope) end() {
 	if s == nil || s.tracker == nil {
@@ -74,6 +103,7 @@ func (s *inFlightScope) end() {
 		if !ok {
 			return
 		}
+		t.recent.Touch(s.credentialID, time.Now())
 		delete(t.inflightScopes, s)
 		t.count--
 		if next := t.byProvider[s.provider] - 1; next > 0 {
@@ -128,10 +158,18 @@ func (t *inFlightTracker) snapshot() InFlightSnapshot {
 	for provider, count := range t.byProvider {
 		byProvider[provider] = count
 	}
+	byCredential := make(map[string]int64)
+	for scope := range t.inflightScopes {
+		if scope.credentialID != "" {
+			byCredential[scope.credentialID]++
+		}
+	}
 	return InFlightSnapshot{
-		InFlight:        t.count,
-		OldestStartedAt: t.oldestStarted,
-		ByProvider:      byProvider,
+		ByCredential:       byCredential,
+		RecentByCredential: t.recent.Snapshot(time.Now()),
+		InFlight:           t.count,
+		OldestStartedAt:    t.oldestStarted,
+		ByProvider:         byProvider,
 	}
 }
 
@@ -224,4 +262,38 @@ func updateInFlightScopeProvider(ctx context.Context, provider string) {
 	}
 	scope, _ := ctx.Value(inFlightScopeContextKey{}).(*inFlightScope)
 	scope.setProvider(provider)
+}
+
+// CredentialInFlightSnapshot returns local account activity using the authoritative
+// tracker for the current mode. Counts are transient and never stored in credentials.
+func (m *Manager) CredentialInFlightSnapshot() map[string]int64 {
+	counts := make(map[string]int64)
+	if m == nil {
+		return counts
+	}
+	if m.HomeEnabled() {
+		if bundle := m.HomeDispatchBundle(); bundle != nil && bundle.registry != nil {
+			for _, execution := range bundle.registry.FreezeInFlight(time.Now()).Executions {
+				if execution.CredentialID != "" {
+					counts[execution.CredentialID]++
+				}
+			}
+		}
+		return counts
+	}
+	if m.inFlightTracker != nil {
+		return m.inFlightTracker.snapshot().ByCredential
+	}
+	return counts
+}
+
+// RecentCredentialActivity returns completion grace deadlines for the current Home lifetime.
+// Standalone callers should use InFlightSnapshot for a consistent view of counts and deadlines.
+func (m *Manager) RecentCredentialActivity() map[string]time.Time {
+	if m != nil && m.HomeEnabled() {
+		if bundle := m.HomeDispatchBundle(); bundle != nil && bundle.registry != nil {
+			return bundle.registry.RecentAccountActivity(time.Now())
+		}
+	}
+	return map[string]time.Time{}
 }

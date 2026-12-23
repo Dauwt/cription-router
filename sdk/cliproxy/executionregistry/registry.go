@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/accountactivity"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -30,7 +31,8 @@ const (
 
 // Registry owns all dispatches accepted during one Home subscriber lifetime.
 type Registry struct {
-	state atomic.Uint32
+	state  atomic.Uint32
+	recent accountactivity.Recent
 
 	mu                     sync.Mutex
 	next                   uint64
@@ -320,6 +322,7 @@ func (s *Scope) EndWithRelease(_ string) *ReleaseTicket {
 		s.mu.Unlock()
 
 		s.registry.mu.Lock()
+		s.registry.recent.Touch(s.spec.CredentialID, time.Now())
 		delete(s.registry.scopes, s.id)
 		s.registry.signalLocked()
 		s.registry.mu.Unlock()
@@ -467,4 +470,12 @@ func (r *Registry) Close() error {
 func (r *Registry) signalLocked() {
 	close(r.changed)
 	r.changed = make(chan struct{})
+}
+
+// RecentAccountActivity returns transient completion deadlines without advancing observation revisions.
+func (r *Registry) RecentAccountActivity(now time.Time) map[string]time.Time {
+	if r == nil {
+		return map[string]time.Time{}
+	}
+	return r.recent.Snapshot(now)
 }
