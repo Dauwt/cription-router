@@ -124,8 +124,26 @@ func (s *Service) refreshAccountModels(ctx context.Context, id string, catalogSk
 	case catalogSkipped:
 		return errors.New("online model catalogs are turned off")
 	}
-	// The catalog refresh callback has already republished this account.
-	return nil
+	// A periodic refresh may have loaded this catalog and still be publishing it.
+	return s.publishAccountModels(ctx, id)
+}
+
+// publishAccountModels registers the account's current models. A concurrent
+// background registration can supersede an attempt, so retry from fresh state:
+// success must mean that the new list is in use.
+func (s *Service) publishAccountModels(ctx context.Context, id string) error {
+	for range 5 {
+		auth, ok := s.latestAuthForModelRegistration(id)
+		if !ok || auth.Disabled {
+			return errModelsRefreshBusy
+		}
+		if s.registerModelsForAuthWithCache(ctx, auth, nil) {
+			s.reconcileRegisteredModelStates(ctx, auth)
+			s.coreManager.RefreshSchedulerEntry(id)
+			return nil
+		}
+	}
+	return errModelsRefreshBusy
 }
 
 func (s *Service) refreshSubscriptionModels(ctx context.Context, id string) error {
@@ -143,6 +161,9 @@ func (s *Service) refreshSubscriptionModels(ctx context.Context, id string) erro
 			return errModelsRefreshSignIn
 		}
 		err := r.refresh(ctx, s.currentConfig(), auth)
+		if err == nil {
+			return s.publishAccountModels(ctx, id)
+		}
 		if !errors.Is(err, errSubscriptionCatalogSuperseded) {
 			return err
 		}
@@ -170,7 +191,9 @@ func (s *Service) refreshCopilotModels(ctx context.Context, auth *coreauth.Auth)
 	if err != nil && current.CopilotCatalog == auth.CopilotCatalog {
 		return errModelsRefreshBusy
 	}
-	s.refreshModelRegistrationForAuthWithContext(ctx, current, nil)
+	if err := s.publishAccountModels(ctx, auth.ID); err != nil {
+		return err
+	}
 	if current.ActiveCopilotCatalog(time.Now()) == nil {
 		return errModelsRefreshUnavailable
 	}
@@ -212,11 +235,25 @@ func (s *Service) refreshAntigravityAccountModels(ctx context.Context, auth *cor
 	case <-timer.C:
 		return context.DeadlineExceeded
 	}
-	antigravityCapabilityMu.RLock()
-	current := antigravityCapabilityCache[key].hints.revision
-	antigravityCapabilityMu.RUnlock()
-	if current <= previous {
-		return errModelsRefreshUnavailable
+	// A background registration can advance the registry epoch while the probe
+	// runs, which fences out its publication. Publish the new list again then.
+	for range 5 {
+		epoch := GlobalModelRegistry().ClientRegistrationEpoch(auth.ID)
+		antigravityCapabilityMu.RLock()
+		entry := antigravityCapabilityCache[key]
+		hints := entry.hints.clone()
+		antigravityCapabilityMu.RUnlock()
+		if hints.revision <= previous {
+			return errModelsRefreshUnavailable
+		}
+		if entry.appliedRevision == hints.revision && entry.appliedEpoch == epoch {
+			return nil
+		}
+		current, ok := s.coreManager.GetByID(auth.ID)
+		if !ok {
+			return errModelsRefreshBusy
+		}
+		s.applyAntigravityModelHints(ctx, current, "antigravity", hints, key, current.RegistrationEpoch, epoch)
 	}
-	return nil
+	return errModelsRefreshBusy
 }
