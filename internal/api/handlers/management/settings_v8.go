@@ -22,6 +22,8 @@ type routerSettings struct {
 	APIKeys             []string `json:"api_keys"`
 	AllowRemote         bool     `json:"allow_remote"`
 	ProxyURL            string   `json:"proxy_url"`
+	ClaudeCatalog       string   `json:"claude_catalog"`
+	CodexRoutingCatalog string   `json:"codex_routing_catalog"`
 	RequestRetry        int      `json:"request_retry"`
 	MaxRetryCredentials int      `json:"max_retry_credentials"`
 	MaxRetryInterval    int      `json:"max_retry_interval"`
@@ -35,6 +37,8 @@ type routerSettingsPatch struct {
 	APIKeys             *[]string `json:"api_keys"`
 	AllowRemote         *bool     `json:"allow_remote"`
 	ProxyURL            *string   `json:"proxy_url"`
+	ClaudeCatalog       *string   `json:"claude_catalog"`
+	CodexRoutingCatalog *string   `json:"codex_routing_catalog"`
 	RequestRetry        *int      `json:"request_retry"`
 	MaxRetryCredentials *int      `json:"max_retry_credentials"`
 	MaxRetryInterval    *int      `json:"max_retry_interval"`
@@ -58,6 +62,8 @@ func (h *Handler) settingsSnapshotLocked() routerSettings {
 		APIKeys:             keys,
 		AllowRemote:         h.cfg.RemoteManagement.AllowRemote,
 		ProxyURL:            h.cfg.ProxyURL,
+		ClaudeCatalog:       h.cfg.Models.ClaudeCatalog,
+		CodexRoutingCatalog: h.cfg.Models.CodexRoutingCatalog,
 		RequestRetry:        h.cfg.RequestRetry,
 		MaxRetryCredentials: h.cfg.MaxRetryCredentials,
 		MaxRetryInterval:    h.cfg.MaxRetryInterval,
@@ -113,6 +119,18 @@ func validateSettingsPatch(p routerSettingsPatch) (routerSettingsPatch, error) {
 		}
 		p.ProxyURL = &normalized
 	}
+	var catalogs config.ModelCatalogs
+	if p.ClaudeCatalog != nil {
+		catalogs.ClaudeCatalog = strings.TrimSpace(*p.ClaudeCatalog)
+		p.ClaudeCatalog = &catalogs.ClaudeCatalog
+	}
+	if p.CodexRoutingCatalog != nil {
+		catalogs.CodexRoutingCatalog = strings.TrimSpace(*p.CodexRoutingCatalog)
+		p.CodexRoutingCatalog = &catalogs.CodexRoutingCatalog
+	}
+	if err := catalogs.Validate(); err != nil {
+		return p, err
+	}
 	if p.APIKeys != nil {
 		seen := map[string]bool{}
 		keys := make([]string, 0, len(*p.APIKeys))
@@ -163,6 +181,12 @@ func (h *Handler) PatchSettingsV8(c *gin.Context) {
 	}
 	if patch.ProxyURL != nil {
 		h.cfg.ProxyURL = *patch.ProxyURL
+	}
+	if patch.ClaudeCatalog != nil {
+		h.cfg.Models.ClaudeCatalog = *patch.ClaudeCatalog
+	}
+	if patch.CodexRoutingCatalog != nil {
+		h.cfg.Models.CodexRoutingCatalog = *patch.CodexRoutingCatalog
 	}
 	if patch.RequestRetry != nil {
 		h.cfg.RequestRetry = *patch.RequestRetry

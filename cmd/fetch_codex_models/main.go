@@ -33,6 +33,7 @@ import (
 	codexauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/modeldiscovery"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
 	sdkauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
@@ -43,8 +44,8 @@ import (
 const (
 	codexModelsBaseURL           = "https://chatgpt.com/backend-api/codex"
 	codexModelsPath              = "/models"
-	defaultClientVersion         = "0.169.0"
-	defaultCodexUserAgent        = "codex_cli_rs/0.169.0 (Mac OS 26.3.1; arm64) iTerm.app/3.6.9"
+	defaultClientVersion         = modeldiscovery.CodexClientVersion
+	defaultCodexUserAgent        = "codex_cli_rs/" + defaultClientVersion + " (Mac OS 26.3.1; arm64) iTerm.app/3.6.9"
 	defaultCodexOriginator       = "codex_cli_rs"
 	accessTokenRefreshLeeway     = 30 * time.Second
 	baselineModelSlug            = "gpt-5.5"

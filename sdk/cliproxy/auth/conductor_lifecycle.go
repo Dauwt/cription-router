@@ -282,6 +282,7 @@ func (m *Manager) registerLocked(ctx context.Context, auth *Auth, releaseMutatio
 	if auth.RegistrationEpoch != 0 {
 		auth.CopilotCatalog = nil
 	}
+	auth.SubscriptionCatalog = nil
 	auth.RegistrationEpoch = m.authEpochs[auth.ID]
 	if existing, exists := m.auths[auth.ID]; exists && existing != nil {
 		auth.CredentialVersion = max(auth.CredentialVersion, existing.CredentialVersion) + 1
@@ -565,6 +566,14 @@ func (m *Manager) updateInternalLockedWithOptions(ctx context.Context, base, aut
 	auth.Failed = existing.Failed
 	auth.recentRequests = existing.recentRequests
 	auth.antigravityEnumRegistration = existing.antigravityEnumRegistration
+	if existing.SubscriptionCatalog != nil || auth.SubscriptionCatalog != nil {
+		switch {
+		case !auth.SameSubscriptionAccount(existing):
+			auth.SubscriptionCatalog = nil
+		case auth.SubscriptionCatalog == nil || auth.Generation < existing.Generation || isFileSnapshot:
+			auth.SubscriptionCatalog = existing.SubscriptionCatalog
+		}
+	}
 	if existing.CopilotCatalog != nil || auth.CopilotCatalog != nil {
 		// An unversioned file reload or stale clone cannot replace newer discovery.
 		// A different account or upstream must discover its own permissions.
@@ -1229,6 +1238,7 @@ func (m *Manager) Load(ctx context.Context) error {
 			updateAggregatedAvailability(auth, now)
 		}
 		auth.CopilotCatalog = nil
+		auth.SubscriptionCatalog = nil
 		knownRegistration := m.authEpochs[auth.ID] != 0
 		m.authEpochs[auth.ID] = max(m.authEpochs[auth.ID], auth.RegistrationEpoch) + 1
 		auth.RegistrationEpoch = m.authEpochs[auth.ID]

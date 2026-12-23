@@ -67,6 +67,21 @@ export function SettingsPage() {
           />
         </Section>
 
+        <Section title="Model catalogs" description="Leave blank to discover models from each connected account. To override discovery, enter an HTTP(S) URL or an absolute path to a JSON catalog on the router.">
+          <TextSetting
+            label="Claude Code catalog"
+            hint="Uses the claude section of a models.json catalog."
+            value={s.claude_catalog ?? ""}
+            onSave={(claude_catalog) => save.mutateAsync({ claude_catalog })}
+          />
+          <TextSetting
+            label="Codex catalog"
+            hint="Uses codex-free, codex-team, codex-plus, and codex-pro sections. Omitted plans use the shared catalog."
+            value={s.codex_routing_catalog ?? ""}
+            onSave={(codex_routing_catalog) => save.mutateAsync({ codex_routing_catalog })}
+          />
+        </Section>
+
         <Section title="Requests" description="What the router does when a provider fails a request (403, 408, 429 or 5xx).">
           <NumberSetting
             label="Retry rounds"

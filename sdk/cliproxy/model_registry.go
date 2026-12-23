@@ -1,9 +1,11 @@
 package cliproxy
 
 import (
+	"context"
 	"maps"
 	"strings"
 
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/modeldiscovery"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/watcher/diff"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
@@ -63,6 +65,8 @@ type modelRegistrationFence struct {
 	disabled                  bool
 	authKind                  string
 	attributes                map[string]string
+	subscriptionDiscovery     bool
+	subscriptionCatalog       *modeldiscovery.Catalog
 }
 
 func newModelRegistrationFence(a *coreauth.Auth, cfg *config.Config) modelRegistrationFence {
@@ -81,15 +85,17 @@ func newModelRegistrationFence(a *coreauth.Auth, cfg *config.Config) modelRegist
 		provider = "openai-compatibility"
 	}
 	return modelRegistrationFence{
-		globalExclusions:  exclusions,
-		exclusionProvider: provider,
-		registryEpoch:     GlobalModelRegistry().ClientRegistrationEpoch(a.ID),
-		registrationEpoch: a.RegistrationEpoch,
-		prefix:            a.Prefix,
-		provider:          a.Provider,
-		disabled:          a.Disabled || a.Status == coreauth.StatusDisabled,
-		authKind:          a.AuthKind(),
-		attributes:        maps.Clone(a.Attributes),
+		globalExclusions:      exclusions,
+		exclusionProvider:     provider,
+		registryEpoch:         GlobalModelRegistry().ClientRegistrationEpoch(a.ID),
+		registrationEpoch:     a.RegistrationEpoch,
+		prefix:                a.Prefix,
+		provider:              a.Provider,
+		disabled:              a.Disabled || a.Status == coreauth.StatusDisabled,
+		authKind:              a.AuthKind(),
+		attributes:            maps.Clone(a.Attributes),
+		subscriptionDiscovery: subscriptionDiscoveryEnabled(cfg, a),
+		subscriptionCatalog:   a.SubscriptionCatalog,
 	}
 }
 
@@ -104,11 +110,16 @@ func (f modelRegistrationFence) withAuth(a *coreauth.Auth) modelRegistrationFenc
 	next.globalExclusions = f.globalExclusions
 	next.fallbackExclusionProvider = f.fallbackExclusionProvider
 	next.registryEpoch = f.registryEpoch
+	next.subscriptionDiscovery = f.subscriptionDiscovery
 	return next
 }
 
 func (f modelRegistrationFence) publishModels(s *Service, authID, providerKey string, models []*ModelInfo) bool {
 	return f.publishIfCurrent(s, authID, func() bool {
+		if f.subscriptionDiscovery && f.subscriptionCatalog != nil {
+			_, ok := registry.GetGlobalRegistry().ReplaceClientModels(authID, providerKey, f.registryEpoch, models)
+			return ok
+		}
 		return GlobalModelRegistry().RegisterClientIfEpochCurrent(authID, providerKey, f.registryEpoch, models, func() bool { return true })
 	})
 }
@@ -120,21 +131,29 @@ func (f modelRegistrationFence) publishUnregister(s *Service, authID string) boo
 }
 
 func (f modelRegistrationFence) publishIfCurrent(s *Service, authID string, publish func() bool) bool {
-	publishWithConfig := func() bool {
-		if s != nil && !f.disabled && f.authKind != coreauth.AuthKindAPIKey && strings.TrimSpace(f.attributes["excluded_models"]) == "" {
+	publishWithConfig := func(current *coreauth.Auth) bool {
+		checkDiscovery := current != nil && (f.provider == "claude" || f.provider == "codex") && f.authKind == coreauth.AuthKindOAuth
+		checkExclusions := !f.disabled && f.authKind != coreauth.AuthKindAPIKey && strings.TrimSpace(f.attributes["excluded_models"]) == ""
+		if s != nil && (checkExclusions || checkDiscovery) {
 			s.cfgMu.RLock()
 			defer s.cfgMu.RUnlock()
+			if checkDiscovery && (f.subscriptionDiscovery != subscriptionDiscoveryEnabled(s.cfg, current) ||
+				f.subscriptionCatalog != current.SubscriptionCatalog) {
+				return false
+			}
 			// Match the watcher's normalization so no-op and unrelated reloads do not
 			// discard work. A real change always schedules a replacement: the watcher
 			// redispatches affected auths, and applyConfigRuntime re-registers every
 			// auth (which also covers Home mode, where no watcher runs).
-			for _, provider := range [2]string{f.exclusionProvider, f.fallbackExclusionProvider} {
-				if provider == "" {
-					continue
-				}
-				current := oauthExcludedModelsForConfig(s.cfg, provider, f.authKind)
-				if f.globalExclusions[provider] != diff.SummarizeExcludedModels(current) {
-					return false
+			if checkExclusions {
+				for _, provider := range [2]string{f.exclusionProvider, f.fallbackExclusionProvider} {
+					if provider == "" {
+						continue
+					}
+					exclusions := oauthExcludedModelsForConfig(s.cfg, provider, f.authKind)
+					if f.globalExclusions[provider] != diff.SummarizeExcludedModels(exclusions) {
+						return false
+					}
 				}
 			}
 			// Hold cfgMu through registry publication, not just the comparison.
@@ -142,7 +161,10 @@ func (f modelRegistrationFence) publishIfCurrent(s *Service, authID string, publ
 		return publish()
 	}
 	if s == nil || s.coreManager == nil {
-		return publishWithConfig()
+		return publishWithConfig(nil)
 	}
-	return s.coreManager.PublishIfRegistrationCurrent(authID, f.registrationEpoch, f.prefix, f.provider, f.disabled, f.authKind, f.attributes, publishWithConfig)
+	if (f.provider == "claude" || f.provider == "codex") && f.authKind == coreauth.AuthKindOAuth {
+		return s.coreManager.PublishIfRegistrationCurrentContext(context.Background(), authID, f.registrationEpoch, f.prefix, f.provider, f.disabled, f.authKind, f.attributes, publishWithConfig)
+	}
+	return s.coreManager.PublishIfRegistrationCurrent(authID, f.registrationEpoch, f.prefix, f.provider, f.disabled, f.authKind, f.attributes, func() bool { return publishWithConfig(nil) })
 }

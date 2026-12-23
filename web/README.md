@@ -28,7 +28,7 @@ pnpm dev                                    # http://localhost:5173/ui/
 CRIPTION_ROUTER_URL=http://127.0.0.1:9000 pnpm dev   # router on another port
 ```
 
-The dev server proxies `/v8` and `/v0` to the router.
+The dev server proxies `/v1`, `/v8`, and `/v0` to the router.
 
 ## Build
 

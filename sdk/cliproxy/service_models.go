@@ -151,6 +151,8 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 			if authKind == "apikey" {
 				excluded = entry.ExcludedModels
 			}
+		} else if fence.subscriptionDiscovery {
+			models = a.SubscriptionCatalog.Resolve(provider, models)
 		}
 	case "codex":
 		if authKind == "apikey" {
@@ -176,6 +178,9 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 			models = registry.GetCodexFreeModels()
 		default:
 			models = registry.GetCodexProModels()
+		}
+		if fence.subscriptionDiscovery {
+			models = registry.WithCodexBuiltins(a.SubscriptionCatalog.Resolve(provider, models))
 		}
 	case "kimi", "kimi-ai", "kimi.ai", "kimi.com":
 		models = registry.GetKimiModels()

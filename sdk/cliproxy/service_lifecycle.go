@@ -237,6 +237,7 @@ func (s *Service) Run(ctx context.Context) error {
 
 	s.registerModelRefreshCallback()
 	if !homeEnabled {
+		s.startSubscriptionCatalogs(ctx)
 		go s.runAntigravityModelRefresh(ctx)
 	}
 
@@ -293,7 +294,16 @@ func (s *Service) Shutdown(ctx context.Context) error {
 		}
 		s.cfgMu.RLock()
 		catalogs := s.copilotCatalogs
+		subscriptions := s.subscriptionCatalogs
 		s.cfgMu.RUnlock()
+		if subscriptions != nil {
+			subscriptions.cancel()
+			select {
+			case <-subscriptions.done:
+			case <-ctx.Done():
+				shutdownErr = ctx.Err()
+			}
+		}
 		if catalogs != nil {
 			catalogs.cancel()
 			select {

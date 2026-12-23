@@ -562,3 +562,33 @@ func TestCopilotCatalogOmissionAndEmptySection(t *testing.T) {
 		})
 	}
 }
+
+// A router started before the network is up must not keep the embedded
+// catalog for a full refresh interval.
+func TestCatalogUpdaterRetriesFailedFetchBeforeInterval(t *testing.T) {
+	previousMin, previousMax := catalogRetryMin, catalogRetryMax
+	catalogRetryMin, catalogRetryMax = 5*time.Millisecond, 20*time.Millisecond
+	t.Cleanup(func() { catalogRetryMin, catalogRetryMax = previousMin, previousMax })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var calls atomic.Int32
+	published := make(chan string, 1)
+	u := &catalogUpdater{
+		fetch: func(context.Context, string) ([]byte, error) {
+			if calls.Add(1) < 3 {
+				return nil, errors.New("network is unreachable")
+			}
+			return []byte("remote"), nil
+		},
+		publish: func(data []byte) ([]string, error) { published <- string(data); return nil, nil },
+	}
+	u.configure(ctx, "https://example.test/models.json")
+	select {
+	case value := <-published:
+		if value != "remote" {
+			t.Fatalf("published %s", value)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("catalog was not retried after %d failed fetches", calls.Load())
+	}
+}

@@ -192,7 +192,7 @@ func run() (exitStatus int) {
 	flag.BoolVar(&tuiMode, "tui", false, "Start with terminal management UI")
 	flag.BoolVar(&standalone, "standalone", false, "In TUI mode, start an embedded local server")
 	flag.StringVar(&managementBaseURL, "management-base-url", "", "Base URL of remote management API for TUI client mode (e.g. https://proxy.example.com)")
-	flag.BoolVar(&localModel, "local-model", false, "Use embedded model catalogs unless models.catalog, models.codex-catalog, or models.devin-catalog explicitly overrides the source")
+	flag.BoolVar(&localModel, "local-model", false, "Disable account model discovery and use embedded model catalogs unless a source is explicitly configured under models")
 
 	flag.CommandLine.Usage = func() {
 		out := flag.CommandLine.Output()

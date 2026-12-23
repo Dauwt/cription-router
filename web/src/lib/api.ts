@@ -229,6 +229,8 @@ export type RouterSettings = {
   api_keys: string[];
   allow_remote: boolean;
   proxy_url: string;
+  claude_catalog: string;
+  codex_routing_catalog: string;
   request_retry: number;
   max_retry_credentials: number;
   max_retry_interval: number;

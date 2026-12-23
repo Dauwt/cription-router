@@ -20,6 +20,7 @@ export default defineConfig({
   },
   server: {
     proxy: {
+      "/v1": { target: routerTarget, changeOrigin: false },
       "/v8": { target: routerTarget, changeOrigin: false },
       "/v0": { target: routerTarget, changeOrigin: false },
     },
