@@ -7,7 +7,7 @@ import { formatCount, formatSince, parseDate } from "../lib/format";
 import { getProvider } from "../lib/providers";
 import { queryKeys, useNow, useRefreshQuota, useUsageHistory } from "../lib/queries";
 import { accountTotals } from "../lib/activity";
-import { modelName } from "../lib/models";
+import { organizeModels, type ModelOrder } from "../lib/models";
 import { mainWindows } from "../lib/quota";
 import { ResetCreditsRow } from "./ResetCredits";
 import { QuotaWindowRow } from "./QuotaWindows";
@@ -213,21 +213,47 @@ function NicknameField({ account, accounts }: { account: Credential; accounts: C
   );
 }
 
+const modelOrderKey = "cription.modelOrder";
+
+function readModelOrder(): ModelOrder {
+  try {
+    const saved = localStorage.getItem(modelOrderKey);
+    if (saved === "version" || saved === "alphabetical") return saved;
+  } catch {
+    // The drawer can still be used when browser storage is blocked.
+  }
+  return "family";
+}
+
 export function ModelsList({ account }: { account: Credential }) {
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [order, setOrder] = useState(readModelOrder);
   const models = useQuery({
     queryKey: ["credential-models", account.id],
     queryFn: () => api<ModelList>(`${endpoints.credentialModels}?name=${encodeURIComponent(account.name)}`),
     enabled: open,
     staleTime: 5 * 60_000,
   });
+  const available = models.data?.models ?? [];
+  const groups = open ? organizeModels(available, order, search) : [];
+  const resultCount = groups.reduce((count, group) => count + group.models.length, 0);
+
+  function changeOrder(next: ModelOrder) {
+    setOrder(next);
+    try {
+      localStorage.setItem(modelOrderKey, next);
+    } catch {
+      // Keep the selection for the current drawer if it cannot be saved.
+    }
+  }
 
   return (
     <div className="rounded-lg bg-surface-2">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center justify-between px-3.5 py-2.5 text-[13px]">
-        <span>
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center justify-between rounded-lg px-3.5 py-2.5 text-[13px]">
+        <span className="flex items-center gap-2">
           Available models
-          {models.data && <span className="text-muted"> · {models.data.models.length}</span>}
+          {models.data && <span className="rounded-md bg-surface-3 px-1.5 py-0.5 text-[11px] leading-none text-muted tabular">{available.length}</span>}
         </span>
         <span aria-hidden className={cx("text-muted transition-transform duration-200", open && "rotate-180")}>
           ▾
@@ -237,15 +263,47 @@ export function ModelsList({ account }: { account: Credential }) {
         <div className="animate-fade-in px-3.5 pb-3">
           {models.isPending && <Spinner />}
           {models.isError && <ErrorText>{models.error.message}</ErrorText>}
-          {models.data && models.data.models.length === 0 && <p className="text-xs text-muted">No models reported for this account yet.</p>}
-          {models.data && models.data.models.length > 0 && (
-            <ul className="grid max-h-56 grid-cols-2 gap-x-3 gap-y-1 overflow-y-auto text-xs text-muted">
-              {models.data.models.map((model) => (
-                <li key={model.id} className="truncate" title={model.id}>
-                  {modelName(model.id, model.display_name)}
-                </li>
-              ))}
-            </ul>
+          {models.data && available.length === 0 && <p className="text-xs text-muted">No models reported for this account yet.</p>}
+          {available.length > 0 && (
+            <>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="search"
+                  aria-label="Search models"
+                  placeholder="Search models…"
+                  value={search}
+                  onChange={(event) => setSearch(event.currentTarget.value)}
+                  className="min-w-0 flex-[1_1_8rem] rounded-md bg-surface-1 px-2.5 py-2 text-xs text-ink placeholder:text-muted"
+                />
+                <select
+                  aria-label="Organize models"
+                  value={order}
+                  onChange={(event) => changeOrder(event.currentTarget.value as ModelOrder)}
+                  className="max-w-full rounded-md bg-surface-3 px-2 py-2 text-xs text-ink"
+                >
+                  <option value="family">By family</option>
+                  <option value="version">By version</option>
+                  <option value="alphabetical">Alphabetical</option>
+                </select>
+              </div>
+              <p role="status" className={resultCount ? "sr-only" : "mt-3 text-xs text-muted"}>
+                {resultCount === 0 ? "No models match your search." : `${resultCount} of ${available.length} models`}
+              </p>
+              {resultCount > 0 && (
+                <div role="region" aria-label="Model results" tabIndex={0} className="mt-2 max-h-64 space-y-3 overflow-y-auto rounded-md bg-surface-1 p-1.5 [scrollbar-width:thin]">
+                  {groups.map((group) => (
+                    <div key={group.label}>
+                      {group.label && <h3 className="rounded-sm bg-surface-2 px-2 py-1 text-[11px] font-medium text-muted">{group.label}</h3>}
+                      <ul className="px-2 py-0.5 text-xs leading-relaxed text-ink">
+                        {group.models.map((model) => (
+                          <li key={model.id} className="py-1 wrap-anywhere" title={model.id}>{model.name}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
