@@ -227,7 +227,7 @@ function readModelOrder(): ModelOrder {
 
 function refreshSummary({ accounts, refreshed }: ModelsRefresh, provider: string): string {
   if (refreshed < accounts) return `Updated ${refreshed} of ${accounts} ${provider} accounts. The rest keep their current list.`;
-  return accounts === 1 ? "Models are up to date." : `Models are up to date for all ${accounts} ${provider} accounts.`;
+  return accounts === 1 ? "Models are up to date" : `All ${accounts} accounts updated`;
 }
 
 export function ModelsList({ account }: { account: Credential }) {
@@ -271,10 +271,10 @@ export function ModelsList({ account }: { account: Credential }) {
           <div className="mb-2 flex items-center justify-between gap-2">
             <p role="status" aria-label="Model refresh" className="text-xs text-muted">
               {refresh.isPending
-                ? `Checking ${provider} for new models…`
+                ? "Checking for new models…"
                 : refresh.data
                   ? refreshSummary(refresh.data, provider)
-                  : `Refreshes every ${provider} account.`}
+                  : "Updates all accounts"}
             </p>
             <Button size="sm" variant="ghost" className="-mr-2" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
               {refresh.isPending ? <Spinner className="size-3" /> : "↻"} Refresh models
