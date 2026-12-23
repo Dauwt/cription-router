@@ -12,6 +12,7 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/api"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/home"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/homeplugins"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/modeldiscovery"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/watcher"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/wsrelay"
@@ -119,6 +120,8 @@ type Service struct {
 	copilotCatalogs *copilotCatalogRefresher
 	// subscriptionCatalogs owns Claude and Codex discovery; protected by cfgMu.
 	subscriptionCatalogs *subscriptionCatalogRefresher
+	// subscriptionCatalogFetch replaces provider requests in tests.
+	subscriptionCatalogFetch func(context.Context, *config.Config, *coreauth.Auth) (*modeldiscovery.Catalog, error)
 
 	// cooldownStateStore persists runtime cooldown state when enabled.
 	cooldownStateStore coreauth.CooldownStateStore

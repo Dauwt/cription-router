@@ -1,11 +1,12 @@
-import { afterEach, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Credential } from "../lib/api";
 import { ModelsList } from "./AccountDrawer";
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   localStorage.clear();
 });
 it("shows readable names with the full dated ID in the native hover tooltip", () => {
@@ -55,7 +56,7 @@ it("groups models, searches by name or ID, and remembers the selected order acro
   fireEvent.change(search, { target: { value: "20260101" } });
   expect(rows()).toEqual(["Claude Opus 5.10"]);
   fireEvent.change(search, { target: { value: "no match" } });
-  expect(screen.getByRole("status")).toHaveTextContent("No models match your search.");
+  expect(screen.getByRole("status", { name: "" })).toHaveTextContent("No models match your search.");
 
   fireEvent.change(screen.getByRole("combobox", { name: "Organize models" }), { target: { value: "version" } });
   view.unmount();
@@ -69,5 +70,36 @@ it("groups models, searches by name or ID, and remembers the selected order acro
   expect(screen.queryByRole("heading")).not.toBeInTheDocument();
   expect(rows()).toEqual(["Auto Review", "GPT-5.5", "GPT-5.6 Luna", "GPT-5.6 Sol"]);
   nextView.unmount();
+  client.clear();
+});
+
+it("refreshes the whole provider, then reloads the list and keeps it on failure", async () => {
+  const account: Credential = { id: "a", name: "a.json", provider: "claude", disabled: false, unavailable: false };
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(["credential-models", "a"], { models: [{ id: "claude-opus-5" }] });
+  client.setQueryData(["credential-models", "b"], { models: [{ id: "claude-opus-5" }] });
+  let fail = false;
+  const fetchMock = vi.fn(async (path: string, _init?: RequestInit) => {
+    if (!path.endsWith("/models/refresh")) return Response.json({ models: [{ id: "claude-opus-5" }, { id: "claude-opus-5-6" }] });
+    return fail ? Response.json({ error: "sign-in has expired" }, { status: 502 }) : Response.json({ provider: "claude", accounts: 2, refreshed: 1 });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<QueryClientProvider client={client}><ModelsList account={account} /></QueryClientProvider>);
+  fireEvent.click(screen.getByRole("button", { name: /Available models/ }));
+  const button = screen.getByRole("button", { name: /Refresh models/ });
+
+  fireEvent.click(button);
+  expect(await screen.findByText("Claude Opus 5.6")).toBeInTheDocument();
+  expect(screen.getByRole("status", { name: "Model refresh" })).toHaveTextContent("Updated 1 of 2 Claude Code accounts.");
+  const [path, init] = fetchMock.mock.calls[0]!;
+  expect(path).toBe("/v8/management/credentials/models/refresh");
+  expect(JSON.parse(String(init?.body))).toEqual({ provider: "claude" });
+  expect(client.getQueryState(["credential-models", "b"])?.isInvalidated).toBe(true);
+
+  fail = true;
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+  expect(await screen.findByText(/sign-in has expired/)).toBeInTheDocument();
+  expect(screen.getByText("Claude Opus 5.6")).toBeInTheDocument();
   client.clear();
 });

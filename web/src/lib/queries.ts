@@ -3,11 +3,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { accountActivityCounts } from "./accountActivity";
 import { needsSignIn } from "./accounts";
 import { normalizeUsageCounts } from "./activity";
-import { api, endpoints, type AccountActivity, type AccountQuota, type Credential, type CredentialList, type QuotaList, type ServerInfo, type UsageHistory } from "./api";
+import { api, endpoints, type AccountActivity, type AccountQuota, type Credential, type CredentialList, type ModelsRefresh, type QuotaList, type ServerInfo, type UsageHistory } from "./api";
 
 export const queryKeys = {
   accountActivity: ["account-activity"] as const,
   credentials: ["credentials"] as const,
+  credentialModels: ["credential-models"] as const,
   serverInfo: ["server-info"] as const,
   quota: ["quota"] as const,
 };
@@ -57,6 +58,15 @@ export function useRefreshQuota() {
   return useMutation({
     mutationFn: (names?: string[]) => api<QuotaList>(endpoints.quotaRefresh, { method: "POST", body: names ? { names } : {} }),
     onSuccess: (data) => queryClient.setQueryData(queryKeys.quota, data),
+  });
+}
+
+/** Ask the router to reload the model lists of every enabled account of a provider. */
+export function useRefreshModels(provider: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<ModelsRefresh>(endpoints.modelsRefresh, { method: "POST", body: { provider } }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.credentialModels }),
   });
 }
 

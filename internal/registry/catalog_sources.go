@@ -116,6 +116,13 @@ type CatalogRefreshResult struct {
 	ChangedProviders []string                       `json:"changed_providers"`
 }
 
+// ProviderModelsRefresh reports how many enabled accounts received a current model list.
+type ProviderModelsRefresh struct {
+	Provider  string `json:"provider"`
+	Accounts  int    `json:"accounts"`
+	Refreshed int    `json:"refreshed"`
+}
+
 // refresh reports whether the source was reached, whether or not the catalog was published.
 func (u *catalogUpdater) refresh(ctx context.Context, source string, generation uint64) bool {
 	u.mu.Lock()

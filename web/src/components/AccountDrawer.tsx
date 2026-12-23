@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, endpoints, type AccountQuota, type Credential, type ModelList } from "../lib/api";
+import { api, endpoints, type AccountQuota, type Credential, type ModelList, type ModelsRefresh } from "../lib/api";
 import { accountName, planLabel, readiness, recentCounts } from "../lib/accounts";
 import { useConnect } from "../lib/connect";
 import { formatCount, formatSince, parseDate } from "../lib/format";
 import { getProvider } from "../lib/providers";
-import { queryKeys, useNow, useRefreshQuota, useUsageHistory } from "../lib/queries";
+import { queryKeys, useNow, useRefreshModels, useRefreshQuota, useUsageHistory } from "../lib/queries";
 import { accountTotals } from "../lib/activity";
 import { organizeModels, type ModelOrder } from "../lib/models";
 import { mainWindows } from "../lib/quota";
@@ -225,16 +225,23 @@ function readModelOrder(): ModelOrder {
   return "family";
 }
 
+function refreshSummary({ accounts, refreshed }: ModelsRefresh, provider: string): string {
+  if (refreshed < accounts) return `Updated ${refreshed} of ${accounts} ${provider} accounts. The rest keep their current list.`;
+  return accounts === 1 ? "Models are up to date." : `Models are up to date for all ${accounts} ${provider} accounts.`;
+}
+
 export function ModelsList({ account }: { account: Credential }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [order, setOrder] = useState(readModelOrder);
   const models = useQuery({
-    queryKey: ["credential-models", account.id],
+    queryKey: [...queryKeys.credentialModels, account.id],
     queryFn: () => api<ModelList>(`${endpoints.credentialModels}?name=${encodeURIComponent(account.name)}`),
     enabled: open,
     staleTime: 5 * 60_000,
   });
+  const refresh = useRefreshModels(account.provider);
+  const provider = getProvider(account.provider).name;
   const available = models.data?.models ?? [];
   const groups = open ? organizeModels(available, order, search) : [];
   const resultCount = groups.reduce((count, group) => count + group.models.length, 0);
@@ -261,6 +268,19 @@ export function ModelsList({ account }: { account: Credential }) {
       </button>
       {open && (
         <div className="animate-fade-in px-3.5 pb-3">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p role="status" aria-label="Model refresh" className="text-xs text-muted">
+              {refresh.isPending
+                ? `Checking ${provider} for new models…`
+                : refresh.data
+                  ? refreshSummary(refresh.data, provider)
+                  : `Refreshes every ${provider} account.`}
+            </p>
+            <Button size="sm" variant="ghost" className="-mr-2" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
+              {refresh.isPending ? <Spinner className="size-3" /> : "↻"} Refresh models
+            </Button>
+          </div>
+          {refresh.isError && <ErrorText>Couldn't refresh models: {refresh.error.message}</ErrorText>}
           {models.isPending && <Spinner />}
           {models.isError && <ErrorText>{models.error.message}</ErrorText>}
           {models.data && available.length === 0 && <p className="text-xs text-muted">No models reported for this account yet.</p>}

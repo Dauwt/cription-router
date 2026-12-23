@@ -9,6 +9,7 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/api/handlers"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 )
@@ -27,6 +28,7 @@ type serverOptionConfig struct {
 	postAuthPersistHook   auth.PostAuthHook
 	pluginHost            *pluginhost.Host
 	configReloadHook      func(context.Context, *config.Config)
+	providerModelsRefresh func(context.Context, string) (registry.ProviderModelsRefresh, error)
 	exampleAPIKeySafeMode bool
 }
 
@@ -137,6 +139,13 @@ func WithPluginHost(host *pluginhost.Host) ServerOption {
 func WithConfigReloadHook(hook func(context.Context, *config.Config)) ServerOption {
 	return func(cfg *serverOptionConfig) {
 		cfg.configReloadHook = hook
+	}
+}
+
+// WithProviderModelsRefreshHook registers the on-demand model refresh for a provider's accounts.
+func WithProviderModelsRefreshHook(hook func(context.Context, string) (registry.ProviderModelsRefresh, error)) ServerOption {
+	return func(cfg *serverOptionConfig) {
+		cfg.providerModelsRefresh = hook
 	}
 }
 

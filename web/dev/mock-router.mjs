@@ -80,6 +80,7 @@ http.createServer(async (req, res) => {
   if (p.endsWith("/server/info")) return json(res, { version: "0.1.0", commit: "mock", build_date: "", port: PORT, started_at: at(-3 * H), uptime_seconds: 3 * 3600 });
   if (p.endsWith("/latest-version")) return json(res, { "latest-version": "0.1.0" });
   if (p === "/v8/management/credentials") return json(res, { observed_at: at(0), files });
+  if (p.endsWith("/credentials/models/refresh")) return json(res, { provider: "claude", accounts: 1, refreshed: 1 });
   if (p.endsWith("/credentials/models")) return json(res, { models: [] });
   if (p === "/v8/management/quota") return json(res, { accounts: files.map((f) => quotaFor(f.id)) });
   if (p === "/v8/management/quota/refresh") return json(res, { accounts: files.map((f) => quotaFor(f.id)) });

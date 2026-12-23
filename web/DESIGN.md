@@ -36,7 +36,7 @@ Left sidebar (logo, nav, attention badge on Accounts; footer with router version
 - **Privacy**: account emails are blurred by default with a light, subtle blur (3 px). Clicking reveals; closing the drawer re-blurs. Nicknames and provider icons identify accounts everywhere else.
 - **Nicknames**: auto-assigned on connect ("Claude 3"), editable immediately in the connect modal and later in the drawer.
 - **Connect**: centred modal. Featured: Claude Code, Codex, xAI, Antigravity; "Show more" for the rest. Sign-in opens in a new tab and the modal closes once the account appears. Callback-URL paste fallback for remote setups.
-- **Drawer**: rename, blurred email, plan, status, routing summary, 24 h success/failure, last error, expandable full model list, Reconnect, Refresh quota, Remove (confirmed).
+- **Drawer**: rename, blurred email, plan, status, routing summary, 24 h success/failure, last error, expandable full model list with a provider-wide Refresh models button, Reconnect, Refresh quota, Remove (confirmed).
 - **Off vs remove**: the switch stops traffic; removal is a separate confirmed action.
 - **Routing scope**: one pool across providers. A request goes to the highest-priority account that can serve its model.
 - **Quota rules**: global or per-account targets ("any account", "any account of provider", one account). Each rule states whether it *ignores priority* or applies *within its tier*. The UI shows whether a rule is active right now and why.
@@ -211,3 +211,12 @@ writes and reads. Nothing is written to credential files.
 
 All activity belongs to the router handling the request. A dev instance copied
 from another router has its accounts and history, but observes its own traffic.
+
+## Refreshing models
+
+Available models in the account drawer has a Refresh models button. It calls
+`POST /v8/management/credentials/models/refresh` with the account's provider.
+The router reloads the model catalog, then the model list of every enabled
+account of that provider. Accounts that fail keep their last list, and the
+drawer says how many were updated. The router still refreshes models by itself
+every three hours.

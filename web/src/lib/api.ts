@@ -145,6 +145,7 @@ export const endpoints = {
   credentialStatus: "/v8/management/credentials/status",
   credentialFields: "/v8/management/credentials/fields",
   credentialModels: "/v8/management/credentials/models",
+  modelsRefresh: "/v8/management/credentials/models/refresh",
   oauthStart: "/v8/management/oauth/auth-url",
   oauthStatus: "/v8/management/oauth/status",
   oauthCallback: "/v8/management/oauth/callback",
@@ -173,6 +174,9 @@ export type OAuthStatus =
   | { status: "wait" }
   | { status: "error"; error?: string }
   | { status: "ok"; auth_id?: string; verification_error?: string };
+
+/** Enabled accounts of one provider, and how many got a current model list. */
+export type ModelsRefresh = { provider: string; accounts: number; refreshed: number };
 
 export type ModelList = { models: Array<{ id: string; display_name?: string; owned_by?: string }> };
 
